@@ -1,0 +1,590 @@
+#!/usr/bin/env python3
+"""Regenerate every table and figure of the report from the raw CSV samples.
+
+    python3 scripts/analyze.py RESULTS_DIR [RESULTS_DIR ...] [--out DIR]
+
+The CSV files written by scripts/run_suite.sh are read from every RESULTS_DIR
+and concatenated (for example two cluster jobs). Outputs, in --out (default:
+the first RESULTS_DIR):
+    figures/*.pdf   figures of the report
+    tables/*.tex    LaTeX tables of the report
+    summary.md      every number quoted in the report, with its source
+
+Statistics: median and 90th percentile (nearest rank) of the timed runs.
+Speedup S(p) = median T_seq / median T_p, efficiency E(p) = S(p) / p, where
+T_seq is the sequential (no OpenMP) run of the same orientation and kernel.
+"""
+import argparse
+import math
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Validated categorical order (blue, orange, aqua, yellow, magenta, green).
+PAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
+INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+KCOL = {"merge": PAL[0], "hash": PAL[1], "gallop": PAL[2]}
+KMARK = {"merge": "o", "hash": "s", "gallop": "^"}
+SCOL = {"static": PAL[0], "dynamic": PAL[1], "guided": PAL[2]}
+
+SHORT = {
+    "ca-HepTh": "HepTh", "ca-CondMat": "CondMat", "ca-AstroPh": "AstroPh",
+    "ego-Facebook": "Facebook", "com-DBLP": "DBLP", "roadNet-CA": "roadNet-CA",
+    "web-Google": "web-Google", "com-Youtube": "Youtube", "wiki-Talk": "wiki-Talk",
+    "as-Skitter": "Skitter", "com-LiveJournal": "LiveJournal", "com-Orkut": "Orkut",
+}
+
+
+def style():
+    plt.rcParams.update({
+        "font.family": "DejaVu Sans", "font.size": 7, "axes.titlesize": 7.5,
+        "axes.labelsize": 7, "xtick.labelsize": 6.5, "ytick.labelsize": 6.5,
+        "legend.fontsize": 6.3, "axes.edgecolor": AXIS, "axes.linewidth": 0.6,
+        "axes.labelcolor": INK, "text.color": INK, "xtick.color": INK2,
+        "ytick.color": INK2, "xtick.major.width": 0.6, "ytick.major.width": 0.6,
+        "xtick.minor.width": 0.4, "ytick.minor.width": 0.4,
+        "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.5,
+        "grid.linestyle": "-", "axes.axisbelow": True,
+        "axes.spines.top": False, "axes.spines.right": False,
+        "legend.frameon": False, "lines.linewidth": 1.1, "lines.markersize": 3.6,
+        "pdf.fonttype": 42, "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
+    })
+
+
+def logticks(ax, which="both", subs=(1.0, 2.0, 5.0)):
+    """Plain-number ticks (0.5, 1, 2, 5, 10, ...) on log axes."""
+    fmt = FuncFormatter(lambda v, _: f"{v:g}")
+    axes = {"x": [ax.xaxis], "y": [ax.yaxis], "both": [ax.xaxis, ax.yaxis]}[which]
+    for a in axes:
+        a.set_major_locator(LogLocator(base=10, subs=subs))
+        a.set_major_formatter(fmt)
+        a.set_minor_formatter(NullFormatter())
+
+
+def p90(x):
+    x = np.sort(np.asarray(x, dtype=float))
+    return x[max(0, math.ceil(0.9 * len(x)) - 1)] if len(x) else float("nan")
+
+
+def gmean(x):
+    x = np.asarray([v for v in x if v > 0 and np.isfinite(v)], dtype=float)
+    return float(np.exp(np.mean(np.log(x)))) if len(x) else float("nan")
+
+
+class Results:
+    def __init__(self, dirs):
+        self.dirs = dirs
+        self.meta = pd.read_csv(os.path.join(ROOT, "scripts", "datasets.csv"))
+        self.order = list(self.meta["name"])
+
+    def load(self, name):
+        frames = []
+        for d in self.dirs:
+            p = os.path.join(d, name + ".csv")
+            if os.path.exists(p) and os.path.getsize(p) > 0:
+                frames.append(pd.read_csv(p))
+        if not frames:
+            return None
+        df = pd.concat(frames, ignore_index=True)
+        if "dataset" in df:
+            known = [x for x in self.order if x in set(df["dataset"])]
+            others = sorted(set(df["dataset"]) - set(known))
+            df["dataset"] = pd.Categorical(df["dataset"], categories=known + others, ordered=True)
+        return df
+
+
+def summarize(df, keys):
+    g = df.groupby(keys, observed=True, dropna=False)
+    out = g["time_s"].agg(median="median", p90=p90, n="size", tmin="min").reset_index()
+    if "imbalance" in df.columns:
+        out["imb"] = g["imbalance"].median().values
+    return out
+
+
+def si(x, digits=3):
+    x = float(x)
+    for unit, div in (("G", 1e9), ("M", 1e6), ("K", 1e3)):
+        if abs(x) >= div:
+            return f"{x / div:.{digits}g}{unit}"
+    return f"{x:.{digits}g}"
+
+
+def fmt_time(t):
+    if not np.isfinite(t):
+        return "--"
+    if t >= 10:
+        return f"{t:.1f}\\,s"
+    if t >= 1:
+        return f"{t:.2f}\\,s"
+    if t >= 1e-3:
+        return f"{t * 1e3:.3g}\\,ms"
+    return f"{t * 1e6:.3g}\\,\\textmu s"
+
+
+def savefig(fig, out, name):
+    os.makedirs(os.path.join(out, "figures"), exist_ok=True)
+    path = os.path.join(out, "figures", name)
+    fig.savefig(path)
+    fig.savefig(path.replace(".pdf", ".png"), dpi=200)
+    plt.close(fig)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Validation: one count per dataset across every sample of every experiment.
+# ---------------------------------------------------------------------------
+def validation(R, lines):
+    counts = {}
+    samples = 0
+    configs = set()
+    for name in ("validate", "scaling", "orient", "schedule", "partition", "sync", "affinity"):
+        df = R.load(name)
+        if df is None:
+            continue
+        samples += len(df)
+        for row in df[["dataset", "orient", "kernel", "partition", "sync", "mode", "threads",
+                       "schedule", "chunk", "proc_bind"]].drop_duplicates().itertuples(index=False):
+            configs.add(tuple(row))
+        for ds, grp in df.groupby("dataset", observed=True):
+            counts.setdefault(ds, set()).update(int(x) for x in grp["triangles"].unique())
+    lines.append("## Validation\n")
+    ok = True
+    for ds in R.order:
+        if ds not in counts:
+            continue
+        snap = int(R.meta.loc[R.meta["name"] == ds, "snap_triangles"].iloc[0])
+        got = counts[ds]
+        good = got == {snap}
+        ok &= good
+        lines.append(f"- {ds}: {sorted(got)} vs SNAP {snap}: {'OK' if good else 'MISMATCH'}")
+    lines.append(f"\n{samples} timed samples, {len(configs)} distinct configurations, all counts identical "
+                 f"per graph and equal to SNAP: {ok}\n")
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# Table I: datasets, preprocessing and main results.
+# ---------------------------------------------------------------------------
+def dataset_table(R, out, lines):
+    stats = R.load("stats")
+    prep = R.load("prep")
+    oprep = R.load("orient_prep")
+    sc = R.load("scaling")
+    if stats is None or sc is None:
+        return None
+    pmax = int(sc.loc[sc["mode"] == "par", "threads"].max())
+    st = stats[stats["orient"] == "degree-relabel"].drop_duplicates("dataset").set_index("dataset")
+    sm = summarize(sc, ["dataset", "kernel", "mode", "threads"])
+    pm = prep.groupby(["dataset", "phase", "orient"], observed=True)["time_s"].median()
+    om = oprep.groupby(["dataset", "phase", "orient"], observed=True)["time_s"].median() if oprep is not None else None
+
+    def t(ds, kernel, mode, p):
+        r = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel) & (sm["mode"] == mode) & (sm["threads"] == p)]
+        return float(r["median"].iloc[0]) if len(r) else float("nan")
+
+    rows = []
+    lines.append(f"## Table I (p_max = {pmax})\n")
+    for ds in R.order:
+        if ds not in st.index:
+            continue
+        s = st.loc[ds]
+        t_read = pm.get((ds, "read", "none"), np.nan)
+        t_csr = pm.get((ds, "build_csr", "none"), np.nan)
+        t_or = pm.get((ds, "orient", "degree-relabel"), np.nan)
+        t_id = om.get((ds, "orient", "id"), np.nan) if om is not None else np.nan
+        tm, th = t(ds, "merge", "seq", 1), t(ds, "hash", "seq", 1)
+        sm_, sh_ = tm / t(ds, "merge", "par", pmax), th / t(ds, "hash", "par", pmax)
+        rows.append((ds, s, t_read, t_csr, t_or, t_id, tm, sm_, th, sh_))
+        lines.append(f"- {ds}: n={int(s['n'])} m={int(s['m'])} dmax={int(s['dmax'])} davg={s['davg']:.2f} "
+                     f"skew={s['d2_ratio']:.2f} T={int(s['triangles'])} read={t_read:.4f}s csr={t_csr:.4f}s "
+                     f"orient(relabel)={t_or:.5f}s orient(id)={t_id:.5f}s | merge Tseq={tm:.5f}s "
+                     f"S{pmax}={sm_:.2f} E={sm_ / pmax:.2f} | hash Tseq={th:.5f}s S{pmax}={sh_:.2f} "
+                     f"E={sh_ / pmax:.2f} | hash/merge seq speedup={tm / th:.2f}")
+    tex = [r"\begin{table*}[t]", r"\centering",
+           r"\caption{Datasets (SNAP, symmetrized, without self-loops and duplicates) and main results. "
+           r"Skew $=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing times use all " + str(pmax) +
+           r" threads. $T_{\mathrm{seq}}$: sequential counting phase (no OpenMP), degree-relabel orientation; "
+           r"$S$ and $E$: speedup and efficiency at $p=" + str(pmax) + r"$, dynamic,64. Medians of 10 runs "
+           r"(5 for LiveJournal and Orkut). Every triangle count equals the value published by SNAP.}",
+           r"\label{tab:datasets}", r"\setlength{\tabcolsep}{3.2pt}", r"\footnotesize",
+           r"\begin{tabular}{lrrrrrr|rrr|rrrr}", r"\toprule",
+           r" & & & & & & & \multicolumn{3}{c|}{Preprocessing} & \multicolumn{2}{c}{Merge} & \multicolumn{2}{c}{Bitmap} \\",
+           r"Graph & $|V|$ & $|E|$ & $d_{\max}$ & $\bar d$ & Skew & Triangles & Read & CSR & Relabel & "
+           r"$T_{\mathrm{seq}}$ & $S$ ($E$) & $T_{\mathrm{seq}}$ & $S$ ($E$) \\", r"\midrule"]
+    for ds, s, t_read, t_csr, t_or, t_id, tm, sm_, th, sh_ in rows:
+        tex.append(f"{ds} & {si(s['n'])} & {si(s['m'])} & {si(s['dmax'])} & {s['davg']:.1f} & "
+                   f"{s['d2_ratio']:.1f} & {int(s['triangles']):,} & {fmt_time(t_read)} & {fmt_time(t_csr)} & "
+                   f"{fmt_time(t_or)} & {fmt_time(tm)} & {sm_:.2f} ({sm_ / pmax:.2f}) & {fmt_time(th)} & "
+                   f"{sh_:.2f} ({sh_ / pmax:.2f}) \\\\")
+    tex += [r"\bottomrule", r"\end{tabular}", r"\end{table*}"]
+    os.makedirs(os.path.join(out, "tables"), exist_ok=True)
+    with open(os.path.join(out, "tables", "datasets.tex"), "w") as f:
+        f.write("\n".join(tex) + "\n")
+    lines.append("")
+    return pmax
+
+
+# ---------------------------------------------------------------------------
+# Figure: strong scaling (speedup and efficiency) for both kernels.
+# ---------------------------------------------------------------------------
+def scaling_figure(R, out, lines, graphs=None):
+    sc = R.load("scaling")
+    if sc is None:
+        return
+    sm = summarize(sc, ["dataset", "kernel", "mode", "threads"])
+    ps = sorted(sm.loc[sm["mode"] == "par", "threads"].unique())
+    pmax = max(ps)
+    present = [d for d in R.order if d in set(sm["dataset"])]
+    if graphs is None:
+        graphs = [d for d in ["ca-AstroPh", "roadNet-CA", "com-Youtube", "as-Skitter", "com-LiveJournal", "com-Orkut"]
+                  if d in present][:6]
+    fig, axes = plt.subplots(1, 4, figsize=(7.16, 1.75))
+    lines.append("## Strong scaling (median; speedup vs sequential)\n")
+    for k, kernel in enumerate(["merge", "hash"]):
+        axS, axE = axes[k], axes[k + 2]
+        for i, ds in enumerate(graphs):
+            sub = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel)]
+            seq = sub[sub["mode"] == "seq"]["median"]
+            if seq.empty:
+                continue
+            tseq = float(seq.iloc[0])
+            par = sub[sub["mode"] == "par"].sort_values("threads")
+            S = tseq / par["median"].values
+            S90 = tseq / par["p90"].values
+            p = par["threads"].values
+            axS.plot(p, S, marker="o", color=PAL[i], label=SHORT.get(ds, ds))
+            axS.vlines(p, S90, S, color=PAL[i], linewidth=0.8)
+            axE.plot(p, S / p, marker="o", color=PAL[i])
+        axS.plot(ps, ps, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
+        axS.set_xlabel("threads $p$")
+        axE.set_xlabel("threads $p$")
+        axS.set_title(f"({'ab'[k]}) speedup, {'merge' if kernel == 'merge' else 'bitmap'} kernel", loc="left")
+        axE.set_title(f"({'cd'[k]}) efficiency, {'merge' if kernel == 'merge' else 'bitmap'} kernel", loc="left")
+        axE.set_ylim(0, 1.25)
+        axE.axhline(1.0, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
+        for ax in (axS, axE):
+            ax.set_xticks(ps if len(ps) <= 6 else [x for x in ps if x in (1, 2, 4, 8, 16, 32, 48, 64, 96, 128)])
+        axS.set_ylim(0, max(ps) * 1.15 + 0.2)
+    axes[0].set_ylabel("$T_{seq}/T_p$")
+    axes[2].set_ylabel("$S(p)/p$")
+    handles = [Line2D([0], [0], color=PAL[i], marker="o", label=SHORT.get(g, g)) for i, g in enumerate(graphs)]
+    handles.append(Line2D([0], [0], color=INK2, linestyle=(0, (3, 2)), linewidth=0.8, label="ideal"))
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, 1.10))
+    fig.tight_layout(w_pad=1.0)
+    savefig(fig, out, "scaling.pdf")
+    for ds in present:
+        for kernel in ("merge", "hash"):
+            sub = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel)]
+            seq = sub[sub["mode"] == "seq"]["median"]
+            if seq.empty:
+                continue
+            tseq = float(seq.iloc[0])
+            par = sub[sub["mode"] == "par"].sort_values("threads")
+            txt = ", ".join(f"p={int(r.threads)}: S={tseq / r.median:.2f} (p90 {tseq / r.p90:.2f}) E={tseq / r.median / r.threads:.2f}"
+                            for r in par.itertuples())
+            t1 = par[par["threads"] == 1]["median"]
+            ovh = float(t1.iloc[0]) / tseq if len(t1) else float("nan")
+            lines.append(f"- {ds} {kernel}: Tseq={tseq:.5f}s, T1/Tseq={ovh:.3f}; {txt}")
+    lines.append("")
+
+
+# ---------------------------------------------------------------------------
+# Figure: hypothesis - orientation x kernel versus degree skew.
+# ---------------------------------------------------------------------------
+def hypothesis_figure(R, out, lines):
+    ori = R.load("orient")
+    stats = R.load("stats")
+    if ori is None or stats is None:
+        return
+    rm, rstats = R.load("rmat"), R.load("rmat_stats")
+    oprep, rprep = R.load("orient_prep"), R.load("rmat_prep")
+    frames = [(ori, stats, oprep, False)]
+    if rm is not None and rstats is not None:
+        frames.append((rm, rstats, rprep, True))
+    pts = []
+    for df, st, prep, synthetic in frames:
+        sm = summarize(df, ["dataset", "orient", "kernel", "threads"])
+        pmax = int(sm["threads"].max())
+        pm = prep.groupby(["dataset", "phase", "orient"], observed=True)["time_s"].median() if prep is not None else None
+        for ds in sm["dataset"].unique():
+            s = st[st["dataset"] == ds].set_index("orient")
+            if "id" not in s.index or "degree-relabel" not in s.index:
+                continue
+            skew = float(s.loc["id", "d2_ratio"])
+            for kernel in ("merge", "gallop", "hash"):
+                def med(o, p):
+                    r = sm[(sm["dataset"] == ds) & (sm["orient"] == o) & (sm["kernel"] == kernel) & (sm["threads"] == p)]
+                    return float(r["median"].iloc[0]) if len(r) else float("nan")
+                t_id1, t_rl1 = med("id", 1), med("degree-relabel", 1)
+                t_dg1 = med("degree", 1)
+                t_idp, t_rlp = med("id", pmax), med("degree-relabel", pmax)
+                if not np.isfinite(t_id1) or not np.isfinite(t_rl1):
+                    continue
+                o_id = pm.get((ds, "orient", "id"), np.nan) if pm is not None else np.nan
+                o_rl = pm.get((ds, "orient", "degree-relabel"), np.nan) if pm is not None else np.nan
+                if kernel == "merge":
+                    w_pred = float(s.loc["id", "merge_work"]) / float(s.loc["degree-relabel", "merge_work"])
+                elif kernel == "hash":
+                    w_pred = float(s.loc["id", "hash_work"]) / float(s.loc["degree-relabel", "hash_work"])
+                else:
+                    w_pred = float("nan")
+                pts.append(dict(dataset=str(ds), synthetic=synthetic, kernel=kernel, skew=skew,
+                                ratio1=t_id1 / t_rl1, ratio_deg1=t_id1 / t_dg1, pred=w_pred,
+                                e2e=(o_id + t_idp) / (o_rl + t_rlp), pmax=pmax,
+                                t_id1=t_id1, t_rl1=t_rl1, o_id=o_id, o_rl=o_rl, t_idp=t_idp, t_rlp=t_rlp))
+    P = pd.DataFrame(pts)
+    if P.empty:
+        return
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.9), sharey=True)
+    for ax, col, title in ((axes[0], "ratio1", "(a) counting, $p=1$"),
+                           (axes[1], "e2e", f"(b) orient + count, $p={int(P['pmax'].max())}$")):
+        for kernel in ("merge", "gallop", "hash"):
+            for synthetic in (False, True):
+                q = P[(P["kernel"] == kernel) & (P["synthetic"] == synthetic)]
+                if q.empty:
+                    continue
+                ax.scatter(q["skew"], q[col], s=14, marker=KMARK[kernel],
+                           facecolor="white" if synthetic else KCOL[kernel], edgecolor=KCOL[kernel],
+                           linewidth=0.9, zorder=3)
+        if col == "ratio1":
+            q = P[(P["kernel"] == "merge")]
+            ax.scatter(q["skew"], q["pred"], s=16, marker="_", color=INK, linewidth=1.0, zorder=4)
+        ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=1)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        logticks(ax, "y")
+        logticks(ax, "x", subs=(1.0, 3.0))
+        ax.set_xlabel(r"degree skew $\langle d^2\rangle/\langle d\rangle^2$")
+        ax.set_title(title, loc="left")
+    axes[0].set_ylabel("time(id) / time(degree-relabel)")
+    for name, short in (("as-Skitter", "Skitter"), ("wiki-Talk", "wiki-Talk"), ("com-Youtube", "Youtube"),
+                        ("roadNet-CA", "roadNet")):
+        q = P[(P["dataset"] == name) & (P["kernel"] == "merge")]
+        if len(q):
+            axes[0].annotate(short, (q["skew"].iloc[0], q["ratio1"].iloc[0]), xytext=(3, 2),
+                             textcoords="offset points", fontsize=5.8, color=INK2)
+    handles = [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=KCOL[k], markeredgecolor=KCOL[k],
+                      markersize=4, label={"merge": "merge", "gallop": "gallop", "hash": "bitmap"}[k])
+               for k in ("merge", "gallop", "hash")]
+    handles.append(Line2D([0], [0], marker="o", color="none", markerfacecolor="white", markeredgecolor=INK2,
+                          markersize=4, label="R-MAT"))
+    handles.append(Line2D([0], [0], marker="_", color=INK, linestyle="none", markersize=6,
+                          label="model (merge)"))
+    fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.12), handletextpad=0.2,
+               columnspacing=0.8)
+    fig.tight_layout(w_pad=0.6)
+    savefig(fig, out, "hypothesis.pdf")
+    lines.append("## Hypothesis: time(id)/time(degree-relabel)\n")
+    for r in P.sort_values(["synthetic", "skew"]).itertuples():
+        lines.append(f"- {r.dataset} [{r.kernel}] skew={r.skew:.2f}: p=1 ratio={r.ratio1:.2f} "
+                     f"(model {r.pred:.2f}; id/degree={r.ratio_deg1:.2f}); end-to-end p={r.pmax} ratio={r.e2e:.2f} "
+                     f"[orient id {r.o_id:.4f}s relabel {r.o_rl:.4f}s; count id {r.t_idp:.4f}s relabel {r.t_rlp:.4f}s]")
+    lines.append("")
+    P.to_csv(os.path.join(out, "tables", "hypothesis_points.csv"), index=False)
+
+
+# ---------------------------------------------------------------------------
+# Figure: predicted vs measured load imbalance for every schedule.
+# ---------------------------------------------------------------------------
+def schedule_figure(R, out, lines):
+    sch, model = R.load("schedule"), R.load("model")
+    if sch is None or model is None:
+        return
+    sm = summarize(sch, ["dataset", "orient", "kernel", "threads", "schedule", "chunk"])
+    md = model.drop_duplicates(["dataset", "orient", "kernel", "schedule", "chunk", "p"])
+    m = sm.merge(md, left_on=["dataset", "orient", "kernel", "schedule", "chunk", "threads"],
+                 right_on=["dataset", "orient", "kernel", "schedule", "chunk", "p"], how="left")
+    pmax = int(sm["threads"].max())
+    base = sm[(sm["schedule"] == "dynamic") & (sm["chunk"] == 64)][["dataset", "orient", "kernel", "median"]]
+    base = base.rename(columns={"median": "t_dyn64"})
+    sm = sm.merge(base, on=["dataset", "orient", "kernel"], how="left")
+    sm["rel"] = sm["median"] / sm["t_dyn64"]
+
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.85), gridspec_kw=dict(width_ratios=[1, 1.15]))
+    ax = axes[0]
+    q = m.dropna(subset=["imbalance"])
+    for kind in ("static", "dynamic", "guided"):
+        for kernel in ("merge", "hash"):
+            z = q[(q["schedule"] == kind) & (q["kernel"] == kernel)]
+            ax.scatter(z["imbalance"], z["imb"], s=12, marker=KMARK[kernel], facecolor=SCOL[kind],
+                       edgecolor="white", linewidth=0.4, zorder=3)
+    lim = [0.95, max(1.5, float(np.nanmax([q["imbalance"].max(), q["imb"].max()])) * 1.15)]
+    ax.plot(lim, lim, color=INK2, linewidth=0.7, linestyle=(0, (3, 2)), zorder=1)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlim(lim)
+    ax.set_ylim(lim)
+    logticks(ax, "both", subs=(1.0, 1.5, 2.0, 3.0, 5.0))
+    ax.set_xlabel(r"predicted $\lambda$ (simulator)")
+    ax.set_ylabel(r"measured $\lambda$")
+    ax.set_title(f"(a) imbalance, $p={pmax}$", loc="left")
+
+    ax = axes[1]
+    order = [("static", 0), ("static", 1), ("dynamic", 1), ("dynamic", 16), ("dynamic", 64), ("dynamic", 256),
+             ("dynamic", 1024), ("dynamic", 4096), ("guided", 1), ("guided", 64)]
+    labels = ["st", "st,1", "dy,1", "dy,16", "dy,64", "dy,256", "dy,1K", "dy,4K", "gu,1", "gu,64"]
+    z = sm[sm["orient"] == "degree-relabel"]
+    rel = {k: [] for k in order}
+    for (kind, chunk) in order:
+        for kernel in ("merge", "hash"):
+            v = z[(z["schedule"] == kind) & (z["chunk"] == chunk) & (z["kernel"] == kernel)]["rel"]
+            rel[(kind, chunk)].append(gmean(v))
+    x = np.arange(len(order))
+    for j, kernel in enumerate(("merge", "hash")):
+        vals = [rel[k][j] for k in order]
+        ax.bar(x + (j - 0.5) * 0.4, vals, width=0.36, color=KCOL[kernel], zorder=3)
+    ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=2)
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=60, ha="right")
+    ax.set_ylabel("time / time(dynamic,64)")
+    ax.set_title("(b) slowdown vs dynamic,64", loc="left")
+    ax.grid(axis="x", visible=False)
+    handles = [Line2D([0], [0], marker="o", color="none", markerfacecolor=SCOL[k], markeredgecolor="white",
+                      markersize=4.5, label=k) for k in ("static", "dynamic", "guided")]
+    handles += [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=INK2, markeredgecolor="white",
+                       markersize=4.5, label={"merge": "merge", "hash": "bitmap"}[k]) for k in ("merge", "hash")]
+    handles += [Line2D([0], [0], color=KCOL[k], linewidth=4, label=f"{lab} (b)")
+                for k, lab in (("merge", "merge"), ("hash", "bitmap"))]
+    fig.legend(handles=handles, loc="upper center", ncol=7, bbox_to_anchor=(0.5, 1.10), handletextpad=0.15,
+               columnspacing=0.7, fontsize=5.8)
+    fig.tight_layout(w_pad=0.5)
+    savefig(fig, out, "schedule.pdf")
+
+    lines.append(f"## Schedules at p={pmax} (median time relative to dynamic,64)\n")
+    for (kind, chunk), lab in zip(order, labels):
+        lines.append(f"- {kind},{chunk}: merge {rel[(kind, chunk)][0]:.3f}, bitmap {rel[(kind, chunk)][1]:.3f}")
+    lines.append("\nPredicted vs measured imbalance (all points):")
+    for r in q.sort_values(["dataset", "orient", "kernel", "schedule", "chunk"]).itertuples():
+        lines.append(f"- {r.dataset} {r.orient} {r.kernel} {r.schedule},{r.chunk}: measured {r.imb:.3f} "
+                     f"predicted {r.imbalance:.3f}; speedup bound {r.speedup_bound:.2f}")
+    if len(q):
+        err = np.abs(np.log(q["imb"] / q["imbalance"]))
+        lines.append(f"\nmedian |log(measured/predicted)| = {np.median(err):.3f}; "
+                     f"90th pct = {p90(err):.3f}; n = {len(q)}")
+        good = q[q["imbalance"] > 1.2]
+        if len(good):
+            e2 = np.abs(good["imb"] / good["imbalance"] - 1)
+            lines.append(f"for predicted imbalance > 1.2 (n={len(good)}): median relative error {np.median(e2):.3f}, "
+                         f"max {e2.max():.3f}")
+    lines.append("")
+    per = sm.copy()
+    per.to_csv(os.path.join(out, "tables", "schedule_summary.csv"), index=False)
+
+
+# ---------------------------------------------------------------------------
+# Table II: ablations at p = p_max (time relative to the main variant).
+# ---------------------------------------------------------------------------
+def ablation_table(R, out, lines):
+    rows = []
+
+    def rel_rows(df, keys, main, variants, label_fn, note=""):
+        if df is None:
+            return
+        sm = summarize(df, keys)
+        pmax = int(sm["threads"].max())
+        sm = sm[sm["threads"] == pmax]
+        mk = sm
+        for k, v in main.items():
+            mk = mk[mk[k] == v]
+        base = mk.set_index("dataset")["median"]
+        for var in variants:
+            vk = sm
+            for k, v in var.items():
+                vk = vk[vk[k] == v]
+            cur = vk.set_index("dataset")["median"]
+            common = [d for d in base.index if d in cur.index]
+            if not common:
+                continue
+            r = [cur[d] / base[d] for d in common]
+            worst = common[int(np.argmax(r))]
+            rows.append((label_fn(var), gmean(r), min(r), max(r), SHORT.get(worst, worst), len(common), note))
+
+    ori = R.load("orient")
+    rel_rows(ori, ["dataset", "orient", "kernel", "threads"], {"orient": "degree-relabel", "kernel": "hash"},
+             [{"orient": "degree-relabel", "kernel": "merge"}, {"orient": "degree-relabel", "kernel": "gallop"},
+              {"orient": "degree", "kernel": "hash"}, {"orient": "id", "kernel": "hash"}],
+             lambda v: f"{v['orient']} + {v['kernel'].replace('hash', 'bitmap')}")
+    rel_rows(ori, ["dataset", "orient", "kernel", "threads"], {"orient": "degree-relabel", "kernel": "merge"},
+             [{"orient": "degree", "kernel": "merge"}, {"orient": "id", "kernel": "merge"}],
+             lambda v: f"{v['orient']} + merge (vs relabel + merge)")
+    part = R.load("partition")
+    rel_rows(part, ["dataset", "orient", "kernel", "partition", "threads"],
+             {"orient": "degree-relabel", "kernel": "merge", "partition": "vertex"},
+             [{"orient": "degree-relabel", "kernel": "merge", "partition": "edge"}],
+             lambda v: "edge tasks (relabel + merge)")
+    rel_rows(part, ["dataset", "orient", "kernel", "partition", "threads"],
+             {"orient": "id", "kernel": "merge", "partition": "vertex"},
+             [{"orient": "id", "kernel": "merge", "partition": "edge"}],
+             lambda v: "edge tasks (id + merge, vs vertex tasks)")
+    sy = R.load("sync")
+    for kernel in ("merge", "hash"):
+        rel_rows(sy[sy["kernel"] == kernel] if sy is not None else None, ["dataset", "sync", "threads"],
+                 {"sync": "reduction"}, [{"sync": "atomic"}, {"sync": "shared-array"}],
+                 lambda v, k=kernel: f"{v['sync']} counter ({k.replace('hash', 'bitmap')})")
+    sch = R.load("schedule")
+    if sch is not None:
+        z = sch[sch["orient"] == "degree-relabel"]
+        for kernel in ("merge", "hash"):
+            rel_rows(z[z["kernel"] == kernel], ["dataset", "schedule", "chunk", "threads"],
+                     {"schedule": "dynamic", "chunk": 64},
+                     [{"schedule": "static", "chunk": 0}, {"schedule": "dynamic", "chunk": 1},
+                      {"schedule": "guided", "chunk": 1}],
+                     lambda v, k=kernel: f"{v['schedule']},{v['chunk']} ({k.replace('hash', 'bitmap')})")
+    aff = R.load("affinity")
+    if aff is not None:
+        pmax = int(aff["threads"].max())
+        a = aff[aff["threads"] == pmax]
+        for kernel in ("merge", "hash"):
+            rel_rows(a[a["kernel"] == kernel], ["dataset", "proc_bind", "threads"], {"proc_bind": "close"},
+                     [{"proc_bind": "spread"}, {"proc_bind": "false"}],
+                     lambda v, k=kernel: f"OMP_PROC_BIND={v['proc_bind']} ({k.replace('hash', 'bitmap')})")
+    lines.append("## Ablations at p_max (time relative to main variant; geomean [min, max], worst graph)\n")
+    for r in rows:
+        lines.append(f"- {r[0]}: {r[1]:.2f} [{r[2]:.2f}, {r[3]:.2f}] worst {r[4]} (n={r[5]})")
+    lines.append("")
+    pd.DataFrame(rows, columns=["variant", "geomean", "min", "max", "worst", "graphs", "note"]).to_csv(
+        os.path.join(out, "tables", "ablation.csv"), index=False)
+
+
+def micro_summary(R, lines):
+    for d in R.dirs:
+        p = os.path.join(d, "micro.csv")
+        if os.path.exists(p):
+            lines.append(f"## Microbenchmarks ({os.path.basename(d)})\n")
+            lines.append(open(p).read())
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("dirs", nargs="+")
+    ap.add_argument("--out")
+    args = ap.parse_args()
+    out = args.out or args.dirs[0]
+    os.makedirs(os.path.join(out, "tables"), exist_ok=True)
+    style()
+    R = Results(args.dirs)
+    lines = [f"# Summary of {', '.join(args.dirs)}\n"]
+    validation(R, lines)
+    dataset_table(R, out, lines)
+    scaling_figure(R, out, lines)
+    hypothesis_figure(R, out, lines)
+    schedule_figure(R, out, lines)
+    ablation_table(R, out, lines)
+    micro_summary(R, lines)
+    with open(os.path.join(out, "summary.md"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"wrote {out}/summary.md, figures/, tables/")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

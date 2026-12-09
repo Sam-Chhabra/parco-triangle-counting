@@ -1,0 +1,176 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+
+\graphicspath{{figures/}}
+\newcommand{\Np}{N^{+}}
+\newcommand{\dplus}{d^{+}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\TBD}[1]{\textcolor{red}{[#1]}}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize$\triangleright$ #1}}
+
+\begin{document}
+
+\title{Parallel Project Report: Exact Triangle Counting\\ on Multicore CPUs with OpenMP}
+
+\author{\IEEEauthorblockN{Samrath Singh Chhabra (ID: 237275)}
+\IEEEauthorblockA{Email: samrathsingh.chhabra@studenti.unitn.it\\
+Course: Introduction to Parallel Computing (2026--2027)}}
+
+\maketitle
+
+\begin{abstract}
+\TBD{abstract}
+\end{abstract}
+
+\begin{IEEEkeywords}
+OpenMP, triangle counting, graph analytics, load balancing, sparse data structures
+\end{IEEEkeywords}
+
+\section{Introduction}
+\textbf{Problem.} Let $G=(V,E)$ be a simple undirected graph with $n=|V|$, $m=|E|$, adjacency matrix $A$
+and neighbourhoods $N(u)$ of size $d_u$. A triangle is a set of three pairwise adjacent vertices;
+triangle counting computes $T(G)=\operatorname{tr}(A^3)/6$. Triangle counts give clustering
+coefficients and transitivity and characterise community structure~\cite{kolda2014,azad2015}.
+The computation is irregular: neighbourhood sizes span four orders of magnitude in real graphs,
+which creates load imbalance and data-dependent memory traffic.
+
+\textbf{Objectives.} (i) A validated exact counter, sequential and OpenMP; (ii) a strong-scaling
+study with medians, 90th percentiles, speedup and efficiency; (iii) a design derived with Foster's
+PCAM method~\cite{foster1995} in which every decision is tied to a quantity we predict and then measure;
+(iv) one concrete hypothesis about where the counting cost comes from, tested on real and synthetic graphs.
+
+\textbf{Contributions.} \TBD{contributions}
+
+\section{Related Work}
+Node- and edge-iterator algorithms intersect sorted neighbourhoods; orienting every edge from the lower to the
+higher-degree endpoint counts each triangle once and bounds the out-degree by $\sqrt{2m}$, giving
+$O(m^{3/2})$ work~\cite{chiba1985,schank2005,latapy2008}. Linear-algebra formulations compute
+$\mathrm{sum}(L\cdot U \,.\!*\, A)$ with a masked sparse product, which avoids forming $A^3$ and distributes
+well~\cite{azad2015}, or replace the product by sparse dot products~\cite{low2017}; both are equivalent to
+intersecting oriented neighbourhoods. Shun and Tangwongsan parallelize the degree-ordered algorithm on
+multicores~\cite{shun2015}; the GAP benchmark relabels vertices by degree when the degree distribution is
+skewed and uses \code{schedule(dynamic,64)}~\cite{beamer2015}; Green~\emph{et al.} bin intersections by
+size to balance and vectorize them~\cite{green2018}. We follow the combinatorial, degree-ordered
+approach on one multicore node and focus on \emph{explaining} its cost: we compare two orientations and three
+intersection kernels and predict their work and load balance with an exact cost model.
+
+\section{Method}
+\subsection{Preprocessing and representation}
+The reader parses SNAP edge lists in parallel (comment lines and extra columns ignored) and maps the
+vertex ids that occur onto $[0,n)$ preserving their order. Directed inputs are symmetrized; self-loops and
+duplicate edges are removed; every adjacency list is sorted. The result is a CSR structure with 64-bit
+offsets and 32-bit ids ($8(n{+}1)+8m$ bytes), the format the course recommends and the one in which
+sorted-set intersection is a linear scan.
+
+\textbf{Orientation.} A total order $\prec$ turns $G$ into a DAG $G^{+}$ with out-neighbourhoods
+$\Np(u)=\{v\in N(u): u\prec v\}$, so every triangle $u\prec v\prec w$ is counted exactly once, at the edge
+$(u,v)$, as $w\in\Np(u)\cap\Np(v)$. We implement three orders: \emph{id} ($u\prec v$ iff $u<v$, no extra
+work); \emph{degree} ($(d_u,u)<(d_v,v)$, which bounds $\dplus\le\sqrt{2m}$~\cite{schank2005}); and
+\emph{degree-relabel}, the same order with vertices renumbered by rank (one counting sort and a re-sort of
+the lists). Relabelling makes $\prec$ coincide with the id order, so $w\succ v$ lets the merge kernel scan
+only the suffix of $\Np(u)$ after $v$, and it stores high-degree vertices contiguously.
+
+\subsection{Intersection kernels and work model}\label{sec:model}
+\emph{Merge} scans $\Np(u)$ (or its suffix $A_{uv}$) and $\Np(v)$ with two branch-free cursors:
+$O(|A_{uv}|+\dplus_v)$. \emph{Gallop} searches each element of the shorter list in the longer one by exponential
+then binary search~\cite{bentley1976}: $O(s\log(\ell/s))$, attractive when the lengths differ.
+\emph{Bitmap} sets the bits of $\Np(u)$ once in an $n$-bit thread-private bitmap and then probes every
+$w\in\Np(v)$, $v\in\Np(u)$: per vertex it costs $2\dplus_u+\sum_{v\in\Np(u)}\dplus_v$.
+Summed over the graph, merge pays $\sum_u\sum_{v\in\Np(u)}|A_{uv}| \approx \sum_u (\dplus_u)^2$ on top of the
+probes the bitmap makes, because it rescans $\Np(u)$ once per out-edge. We obtain the exact work of every
+vertex task, $c(u)$, by running an instrumented copy of the merge loop (counted in element steps), and the
+bitmap work in closed form.
+
+\textbf{Hypothesis H.} \emph{On skewed graphs, the merge cost is dominated by the $\sum_u(\dplus_u)^2$ term at
+high-degree vertices, which the id order leaves with out-degrees close to $d_{\max}$.} Predictions:
+(P1) the merge time ratio id/degree grows with the degree skew $\langle d^2\rangle/\langle d\rangle^2$ and
+follows the ratio of the exact work; (P2) the bitmap kernel, which has no such term, stays within a small factor
+of~1 at every skew; (P3) on low-skew graphs relabelling does not pay for itself end to end.
+
+\subsection{Correctness strategy}
+(1) Unit tests run the whole pipeline on graphs with known counts ($K_n$, wheels, cycles, Petersen, the Lab~3
+example, inputs with duplicates, reversed edges, self-loops, CRLF and sparse ids) and on 41 random and R-MAT
+graphs checked against an $O(n^3)$ brute force; every orientation, kernel, partition, synchronization policy,
+1--7 threads and 5 schedules must agree (66{,}310 checks). (2) An independent reference counter
+($u<v<w$, binary search) and a pure-Python implementation check the real graphs. (3) Every count equals the
+value published by SNAP~\cite{snap}. (4) The driver aborts if any timed run returns a different count.
+
+\subsection{PCAM design and OpenMP mapping}
+Table~\ref{tab:pcam} lists each design decision with the alternative we test and the measurement that
+decides it; Algorithm~\ref{alg:count} shows the resulting parallel counting phase.
+
+\begin{table}[t]
+\caption{PCAM decisions, the alternative tested, and the measurement used to decide.}
+\label{tab:pcam}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}p{0.17\columnwidth}p{0.36\columnwidth}p{0.42\columnwidth}@{}}
+\toprule
+Step & Choice (alternative) & Measured / predicted \\
+\midrule
+Partition & vertex task $u$: all intersections of its out-edges (edge task $(u,v)$) &
+exact cost $c(u)$; largest task share $c_{\max}/W$ bounds speedup by $W/c_{\max}$ \\
+Communication & $G^{+}$ shared read-only; private counter, one \code{reduction(+)} (shared \code{omp atomic}
+counter; unpadded per-thread array) & slowdown of the alternatives \\
+Agglomeration & chunks of 64 consecutive vertices (1 \dots 4096) & scheduling overhead vs.\ tail imbalance \\
+Mapping & \code{schedule(dynamic,64)}, \code{OMP\_PROC\_BIND=close}, \code{OMP\_PLACES=cores}
+(static, guided; spread, unbound) & per-thread busy time, imbalance $\lambda=\max/\mathrm{mean}$,
+vs.\ a simulator of libgomp's chunk assignment on $c(u)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{algorithm}[t]
+\caption{Parallel counting phase (bitmap kernel; merge in comments)}\label{alg:count}
+\footnotesize
+\begin{algorithmic}[1]
+\Require $G^{+}$ in CSR, vertices numbered by rank
+\State $T\gets 0$
+\State \textbf{omp parallel reduction}(+:$T$) \Comment{private $T$ per thread}
+\State \quad $B\gets$ $n$-bit bitmap, all 0 \Comment{thread-private}
+\State \quad \textbf{omp for schedule}(dynamic,64) \textbf{nowait}
+\For{$u=0,\dots,n-1$}
+  \If{$\dplus_u<2$} \textbf{continue} \Comment{needs $v,w\in\Np(u)$}
+  \EndIf
+  \For{$w\in\Np(u)$} $B[w]\gets 1$ \EndFor
+  \For{$v\in\Np(u)$}
+    \For{$w\in\Np(v)$} $T\gets T+B[w]$ \EndFor \Comment{merge: $T$ += $|\Np(u)_{>v}\cap\Np(v)|$}
+  \EndFor
+  \For{$w\in\Np(u)$} $B[w]\gets 0$ \EndFor
+\EndFor
+\State \Return $T$
+\end{algorithmic}
+\end{algorithm}
+
+\TBD{rest of method: race freedom argument and complexity}
+
+\section{Experimental Setup}
+\TBD{setup}
+
+\section{Results}
+\TBD{results}
+
+\section{Discussion and Limitations}
+\TBD{discussion}
+
+\section{Conclusion}
+\TBD{conclusion}
+
+\section{Reproducibility and Artifacts}
+\TBD{repro}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

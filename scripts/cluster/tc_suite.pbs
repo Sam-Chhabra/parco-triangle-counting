@@ -33,5 +33,5 @@ export DATA_TXT="${TMPDIR:-/tmp}/tc-data-$JOB"
 mkdir -p "$DATA_TXT"
 trap 'rm -rf "$DATA_TXT"' EXIT
 
-scripts/run_suite.sh "$OUT" ${EXPERIMENTS:-env validate scaling orient schedule partition sync affinity rmat micro}
+bash scripts/run_suite.sh "$OUT" ${EXPERIMENTS:-env validate scaling orient schedule partition sync affinity rmat micro}
 echo "finished: $(date -Is)"

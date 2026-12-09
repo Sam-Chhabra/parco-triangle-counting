@@ -38,7 +38,7 @@ The binary embeds the git commit and the flags and writes them to every CSV row.
 ## Run
 
 ```bash
-scripts/fetch_datasets.sh                       # SNAP graphs -> data/gz/ (SHA-256 checked)
+bash scripts/fetch_datasets.sh                  # SNAP graphs -> data/gz/ (SHA-256 checked)
 gunzip -c data/gz/com-youtube.ungraph.txt.gz > /tmp/youtube.txt
 OMP_PROC_BIND=close OMP_PLACES=cores \
   bin/tc /tmp/youtube.txt --orient degree-relabel --kernel merge,hash \
@@ -59,14 +59,14 @@ configurations; we report the median and the 90th percentile (nearest rank).
 ## Reproduce the experiments
 
 ```bash
-DATA_GZ=data/gz scripts/run_suite.sh results/<machine>     # all experiments
+DATA_GZ=data/gz bash scripts/run_suite.sh results/<machine>   # all experiments
 python3 scripts/analyze.py results/<machine>               # figures + tables
 ```
 
 On the UniTN cluster (PBS), from the repository root on the login node:
 
 ```bash
-scripts/fetch_datasets.sh
+bash scripts/fetch_datasets.sh
 qsub scripts/cluster/tc_suite.pbs       # see scripts/cluster/README.md
 ```
 
