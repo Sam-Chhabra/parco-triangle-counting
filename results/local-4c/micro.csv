@@ -1,0 +1,13 @@
+kind,threads,value,unit
+triad_bandwidth,1,14.273,GB/s
+triad_bandwidth,2,25.299,GB/s
+triad_bandwidth,3,38.346,GB/s
+triad_bandwidth,4,46.288,GB/s
+merge_ns_per_iter,1,1.3706,ns
+merge_ns_per_iter,2,1.3777,ns
+merge_ns_per_iter,3,1.4662,ns
+merge_ns_per_iter,4,1.4854,ns
+bitmap_ns_per_probe,1,0.2845,ns
+bitmap_ns_per_probe,2,0.3325,ns
+bitmap_ns_per_probe,3,0.4919,ns
+bitmap_ns_per_probe,4,0.4522,ns

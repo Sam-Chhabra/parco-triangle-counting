@@ -211,18 +211,19 @@ def dataset_table(R, out, lines, gap=None):
                      f"S{pmax}={sm_:.2f} E={sm_ / pmax:.2f} | hash Tseq={th:.5f}s S{pmax}={sh_:.2f} "
                      f"E={sh_ / pmax:.2f} | hash/merge seq speedup={tm / th:.2f}")
     gap = gap or {}
-    has_gap = any(k[1] == pmax for k in gap)
+    # The GAP comparison goes into the text (summary.md); a 15th column does not fit the page width.
+    has_gap = False and any(k[1] == pmax for k in gap)
 
     def gapr(ds):
         v = gap.get((str(ds), pmax))
         return f"{v[0] / v[1]:.2f}$\\times$" if v and np.isfinite(v[1]) else "--"
 
     tex = [r"\begin{table*}[t]", r"\centering",
-           r"\caption{Datasets (SNAP, symmetrized, without self-loops and duplicates) and main results. "
-           r"Skew $=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing times use all " + str(pmax) +
-           r" threads. $T_{\mathrm{seq}}$: sequential counting phase (no OpenMP), degree-relabel orientation; "
-           r"$S$ and $E$: speedup and efficiency at $p=" + str(pmax) + r"$, dynamic,64. Medians of 10 runs "
-           r"(5 for LiveJournal and Orkut). Every triangle count equals the value published by SNAP."
+           r"\caption{Datasets (symmetrized, without self-loops and duplicates) and main results; skew "
+           r"$=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing on " + str(pmax) +
+           r" threads. $T_{\mathrm{seq}}$: sequential counting (no OpenMP), degree-relabel; "
+           r"$S$ ($E$): speedup (efficiency) at $p=" + str(pmax) + r"$, dynamic,64. Medians of 10 runs "
+           r"(5 for LiveJournal and Orkut). Every count equals SNAP's."
            + (r" vs.\ GAP: median time of GAP's \code{tc}~\cite{beamer2015} (relabel heuristic + count) over ours "
               r"(relabel + bitmap count), both at $p=" + str(pmax) + r"$." if has_gap else "") + "}",
            r"\label{tab:datasets}", r"\setlength{\tabcolsep}{3.2pt}" if not has_gap else r"\setlength{\tabcolsep}{2.6pt}",
@@ -262,6 +263,7 @@ def scaling_figure(R, out, lines, graphs=None):
                   if d in present][:6]
     fig, axes = plt.subplots(1, 4, figsize=(7.16, 1.75))
     lines.append("## Strong scaling (median; speedup vs sequential)\n")
+    s_top, e_top = float(pmax), 1.0
     for k, kernel in enumerate(["merge", "hash"]):
         axS, axE = axes[k], axes[k + 2]
         for i, ds in enumerate(graphs):
@@ -277,16 +279,18 @@ def scaling_figure(R, out, lines, graphs=None):
             axS.plot(p, S, marker="o", color=PAL[i], label=SHORT.get(ds, ds))
             axS.vlines(p, S90, S, color=PAL[i], linewidth=0.8)
             axE.plot(p, S / p, marker="o", color=PAL[i])
+            s_top, e_top = max(s_top, float(np.max(S))), max(e_top, float(np.max(S / p)))
         axS.plot(ps, ps, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
         axS.set_xlabel("threads $p$")
         axE.set_xlabel("threads $p$")
         axS.set_title(f"({'ab'[k]}) speedup, {'merge' if kernel == 'merge' else 'bitmap'} kernel", loc="left")
         axE.set_title(f"({'cd'[k]}) efficiency, {'merge' if kernel == 'merge' else 'bitmap'} kernel", loc="left")
-        axE.set_ylim(0, 1.25)
         axE.axhline(1.0, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
         for ax in (axS, axE):
             ax.set_xticks(ps if len(ps) <= 6 else [x for x in ps if x in (1, 2, 4, 8, 16, 32, 48, 64, 96, 128)])
-        axS.set_ylim(0, max(ps) * 1.15 + 0.2)
+    for k in range(2):
+        axes[k].set_ylim(0, s_top * 1.08)
+        axes[k + 2].set_ylim(0, max(1.25, e_top * 1.06))
     axes[0].set_ylabel("$T_{seq}/T_p$")
     axes[2].set_ylabel("$S(p)/p$")
     handles = [Line2D([0], [0], color=PAL[i], marker="o", label=SHORT.get(g, g)) for i, g in enumerate(graphs)]
@@ -369,8 +373,9 @@ def hypothesis_figure(R, out, lines):
                            facecolor="white" if synthetic else KCOL[kernel], edgecolor=KCOL[kernel],
                            linewidth=0.9, zorder=3)
         if col == "ratio1":
-            q = P[(P["kernel"] == "merge")]
-            ax.scatter(q["skew"], q["pred"], s=16, marker="_", color=INK, linewidth=1.0, zorder=4)
+            for kernel in ("merge", "hash"):
+                q = P[(P["kernel"] == kernel)]
+                ax.scatter(q["skew"], q["pred"], s=22, marker="_", color=KCOL[kernel], linewidth=1.3, zorder=4)
         ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=1)
         ax.set_xscale("log")
         ax.set_yscale("log")
@@ -379,19 +384,23 @@ def hypothesis_figure(R, out, lines):
         ax.set_xlabel(r"degree skew $\langle d^2\rangle/\langle d\rangle^2$")
         ax.set_title(title, loc="left")
     axes[0].set_ylabel("time(id) / time(degree-relabel)")
-    for name, short in (("as-Skitter", "Skitter"), ("wiki-Talk", "wiki-Talk"), ("com-Youtube", "Youtube"),
-                        ("roadNet-CA", "roadNet")):
-        q = P[(P["dataset"] == name) & (P["kernel"] == "merge")]
+    for name, short, kernel, off in (("as-Skitter", "Skitter", "merge", (3, 2)),
+                                     ("wiki-Talk", "wiki-Talk", "merge", (3, 2)),
+                                     ("com-Youtube", "Youtube", "merge", (3, 2)),
+                                     ("roadNet-CA", "roadNet", "merge", (-4, -9)),
+                                     ("com-Orkut", "Orkut", "hash", (-10, -9)),
+                                     ("com-LiveJournal", "LJ", "hash", (2, -8))):
+        q = P[(P["dataset"] == name) & (P["kernel"] == kernel)]
         if len(q):
-            axes[0].annotate(short, (q["skew"].iloc[0], q["ratio1"].iloc[0]), xytext=(3, 2),
+            axes[0].annotate(short, (q["skew"].iloc[0], q["ratio1"].iloc[0]), xytext=off,
                              textcoords="offset points", fontsize=5.8, color=INK2)
     handles = [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=KCOL[k], markeredgecolor=KCOL[k],
                       markersize=4, label={"merge": "merge", "gallop": "gallop", "hash": "bitmap"}[k])
                for k in ("merge", "gallop", "hash")]
     handles.append(Line2D([0], [0], marker="o", color="none", markerfacecolor="white", markeredgecolor=INK2,
                           markersize=4, label="R-MAT"))
-    handles.append(Line2D([0], [0], marker="_", color=INK, linestyle="none", markersize=6,
-                          label="model (merge)"))
+    handles.append(Line2D([0], [0], marker="_", color=INK2, linestyle="none", markersize=7, markeredgewidth=1.3,
+                          label="work model"))
     fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.12), handletextpad=0.2,
                columnspacing=0.8)
     fig.tight_layout(w_pad=0.6)
@@ -425,10 +434,11 @@ def schedule_figure(R, out, lines):
     fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.85), gridspec_kw=dict(width_ratios=[1, 1.15]))
     ax = axes[0]
     q = m.dropna(subset=["imbalance"])
+    smark = {"static": "o", "dynamic": "s", "guided": "^"}
     for kind in ("static", "dynamic", "guided"):
         for kernel in ("merge", "hash"):
             z = q[(q["schedule"] == kind) & (q["kernel"] == kernel)]
-            ax.scatter(z["imbalance"], z["imb"], s=12, marker=KMARK[kernel], facecolor=SCOL[kind],
+            ax.scatter(z["imbalance"], z["imb"], s=13, marker=smark[kind], facecolor=KCOL[kernel],
                        edgecolor="white", linewidth=0.4, zorder=3)
     lim = [0.95, max(1.5, float(np.nanmax([q["imbalance"].max(), q["imb"].max()])) * 1.15)]
     ax.plot(lim, lim, color=INK2, linewidth=0.7, linestyle=(0, (3, 2)), zorder=1)
@@ -461,14 +471,12 @@ def schedule_figure(R, out, lines):
     ax.set_ylabel("time / time(dynamic,64)")
     ax.set_title("(b) slowdown vs dynamic,64", loc="left")
     ax.grid(axis="x", visible=False)
-    handles = [Line2D([0], [0], marker="o", color="none", markerfacecolor=SCOL[k], markeredgecolor="white",
-                      markersize=4.5, label=k) for k in ("static", "dynamic", "guided")]
-    handles += [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=INK2, markeredgecolor="white",
-                       markersize=4.5, label={"merge": "merge", "hash": "bitmap"}[k]) for k in ("merge", "hash")]
-    handles += [Line2D([0], [0], color=KCOL[k], linewidth=4, label=f"{lab} (b)")
-                for k, lab in (("merge", "merge"), ("hash", "bitmap"))]
-    fig.legend(handles=handles, loc="upper center", ncol=7, bbox_to_anchor=(0.5, 1.10), handletextpad=0.15,
-               columnspacing=0.7, fontsize=5.8)
+    handles = [Line2D([0], [0], marker="s", color="none", markerfacecolor=KCOL[k], markeredgecolor=KCOL[k],
+                      markersize=5, label={"merge": "merge", "hash": "bitmap"}[k]) for k in ("merge", "hash")]
+    handles += [Line2D([0], [0], marker=smark[k], color="none", markerfacecolor="white", markeredgecolor=INK2,
+                       markersize=4.5, label=f"{k} (a)") for k in ("static", "dynamic", "guided")]
+    fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.10), handletextpad=0.2,
+               columnspacing=0.9, fontsize=6.0)
     fig.tight_layout(w_pad=0.5)
     savefig(fig, out, "schedule.pdf")
 
@@ -488,6 +496,18 @@ def schedule_figure(R, out, lines):
             e2 = np.abs(good["imb"] / good["imbalance"] - 1)
             lines.append(f"for predicted imbalance > 1.2 (n={len(good)}): median relative error {np.median(e2):.3f}, "
                          f"max {e2.max():.3f}")
+    lines.append("")
+    # Regret: time of each schedule over the best schedule of the same graph, orientation and kernel.
+    best = sm.groupby(["dataset", "orient", "kernel"], observed=True)["median"].transform("min")
+    sm["regret"] = sm["median"] / best
+    lines.append(f"Regret (time / best schedule of the same graph, orientation, kernel) at p={pmax}:")
+    for (kind, chunk), lab in zip(order, labels):
+        z = sm[(sm["schedule"] == kind) & (sm["chunk"] == chunk)]
+        if len(z):
+            w = z.loc[z["regret"].idxmax()]
+            lines.append(f"- {kind},{chunk}: geomean {gmean(z['regret']):.3f}, max {z['regret'].max():.2f} "
+                         f"({w['dataset']} {w['orient']} {w['kernel']}), within 10% of best in "
+                         f"{int((z['regret'] <= 1.10).sum())}/{len(z)}")
     lines.append("")
     # Aggregate thread busy time p * mean(busy) relative to the one-thread time of the
     # same orientation and kernel (orient experiment): < 1 means each thread works

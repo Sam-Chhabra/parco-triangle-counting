@@ -70,6 +70,24 @@ dataset (1 warm-up + 10 trials, 5 for the two largest graphs), checks its count
 against SNAP and writes `OUTDIR/gap.csv`; `analyze.py` compares it with our
 orientation + counting time.
 
+## Results in this repository
+
+`results/local-4c/` holds every raw timing behind the report, measured on a
+4-vCPU KVM virtual machine (Intel Xeon, Ubuntu 24.04, GCC 13.3.0): `env.txt`
+(CPU, compiler, OpenMP environment), `unit_tests.txt`, one CSV per experiment
+(one row per timed run, with host, binding and code commit `d4d30a2`), the GAP
+baseline (`gap.csv`), the suite log, and the `summary.md`, `figures/` and
+`tables/` that `analyze.py` writes. `report/figures` and `report/tables` are
+copies of those outputs.
+
+Main numbers: all 8,032 timed runs return SNAP's triangle counts; with
+degree-relabel and `dynamic,64` the 4-thread speedup is 3.3-5.0 on every graph
+above a million edges except roadNet-CA (2.7-2.9); the bitmap kernel is
+1.2-5.8x faster than merge on 10 of 12 graphs; including orientation it is 1.6x
+faster than GAP's `tc` (geometric mean over the 12 graphs).
+
+## Cluster
+
 On the UniTN cluster (PBS), from the repository root on the login node:
 
 ```bash

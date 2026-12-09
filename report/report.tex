@@ -18,9 +18,14 @@
 \newcommand{\dplus}{d^{+}}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\TBD}[1]{\textcolor{red}{[#1]}}
-\newcommand{\BWone}{13}
-\newcommand{\BWfour}{50}
+\newcommand{\BWone}{14}
+\newcommand{\BWfour}{46}
 \newcommand{\COMMIT}{d4d30a2}
+\newcommand{\NSAMPLES}{8{,}032}
+\newcommand{\NCONFIGS}{761}
+\newcommand{\NSCHED}{160}
+\newcommand{\SCHEDERR}{0.3\%}
+\newcommand{\SCHEDERRHI}{4.4\%, at most 28\%,}
 \algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize$\triangleright$ #1}}
 
 \begin{document}
@@ -34,7 +39,18 @@ Course: Introduction to Parallel Computing (2026--2027)}}
 \maketitle
 
 \begin{abstract}
-\TBD{abstract}
+We count the triangles of simple undirected graphs exactly with OpenMP. The graph is stored in compressed sparse
+row form and oriented by degree; each vertex task intersects its out-neighbourhood with those of its out-neighbours,
+by merging sorted lists or by probing a thread-private bitmap. Following Foster's PCAM method, an exact work model of
+every task and a simulator of OpenMP's chunk assignment predict speedup bounds and load imbalance before any run. We
+test the hypothesis that on skewed graphs the cost of merging is dominated by the squared out-degrees that the vertex
+order leaves. On 12 SNAP graphs with up to 117 million edges and 5 R-MAT graphs, on a 4-core virtual machine, every
+version returns the published count. Under the id order merging becomes up to 22 times slower, as the work model
+predicts within a factor of 1.8, while the bitmap kernel changes by at most 3.1 times, so that relabelling by degree,
+with its cost included, pays off for it on only 2 of the 12 graphs. Dynamic scheduling with 64-vertex chunks reaches
+speedups of 3.3--5.0 on 4 threads on all graphs above a million edges except the road network; the simulator predicts
+the imbalance of other schedules with a median error below 5\%. Including orientation, the bitmap counter is 1.6
+times faster than GAP's (geometric mean), slower only on the road network.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -46,40 +62,29 @@ OpenMP, triangle counting, graph analytics, load balancing, sparse data structur
 and neighbourhoods $N(u)$ of size $d_u$. A triangle is a set of three pairwise adjacent vertices;
 triangle counting computes $T(G)=\operatorname{tr}(A^3)/6$. Triangle counts give clustering
 coefficients and transitivity and characterise community structure~\cite{kolda2014,azad2015}.
-The computation is irregular: neighbourhood sizes span four orders of magnitude in real graphs,
-which creates load imbalance and data-dependent memory traffic.
+The computation is irregular: degrees span four orders of magnitude in real graphs, causing load
+imbalance and data-dependent memory traffic.
 
-\textbf{Objectives.} (i) A validated exact counter, sequential and OpenMP; (ii) a strong-scaling
-study with medians, 90th percentiles, speedup and efficiency; (iii) a design derived with Foster's
-PCAM method~\cite{foster1995} in which every decision is tied to a quantity we predict and then measure;
-(iv) one concrete hypothesis about where the counting cost comes from, tested on real and synthetic graphs.
-
-\textbf{Contributions.} (1) A validated counter with three orientations, three intersection kernels, two
-partitions and three synchronization policies, which all return SNAP's counts; (2) an exact per-task work model
-and a simulator of OpenMP's chunk assignment, which predict load imbalance before any run; (3) a test of hypothesis~H
-on 12 SNAP and 5 R-MAT graphs, with an external baseline (GAP~\cite{beamer2015}); (4) a reproducible artifact with
-raw timings, scripts and a cluster job.
+\textbf{Contributions.} (i) An exact counter, sequential and OpenMP, whose 3 orientations, 3 kernels, 2 partitions
+and 3 synchronization policies all return SNAP's counts; (ii) a strong-scaling study; (iii) a PCAM
+design~\cite{foster1995} whose decisions an exact per-task work model and a schedule simulator predict; (iv) a test
+of one hypothesis on where the counting cost comes from, on 17 graphs; (v) a reproducible artifact.
 
 \section{Related Work}
-Node- and edge-iterator algorithms intersect sorted neighbourhoods; orienting every edge from the lower to the
-higher-degree endpoint counts each triangle once and bounds the out-degree by $\sqrt{2m}$, giving
-$O(m^{3/2})$ work~\cite{chiba1985,schank2005,latapy2008}. Linear-algebra formulations compute
-$\mathrm{sum}(L\cdot U \,.\!*\, A)$ with a masked sparse product, which avoids forming $A^3$ and distributes
-well~\cite{azad2015}, or replace the product by sparse dot products~\cite{low2017}; both are equivalent to
-intersecting oriented neighbourhoods. Shun and Tangwongsan parallelize the degree-ordered algorithm on
-multicores~\cite{shun2015}; the GAP benchmark relabels vertices by degree when the degree distribution is
-skewed and uses \code{schedule(dynamic,64)}~\cite{beamer2015}; Green~\emph{et al.} bin intersections by
-size to balance and vectorize them~\cite{green2018}. We follow the combinatorial, degree-ordered
-approach on one multicore node and focus on \emph{explaining} its cost: we compare two orientations and three
-intersection kernels and predict their work and load balance with an exact cost model.
+Node- and edge-iterator algorithms intersect sorted neighbourhoods; orienting each edge towards the higher-degree
+endpoint counts every triangle once, bounds out-degrees by $\sqrt{2m}$ and gives $O(m^{3/2})$
+work~\cite{chiba1985,schank2005,latapy2008}. The masked product $\mathrm{sum}(L\cdot U\,.\!*\,A)$~\cite{azad2015}
+and sparse dot products~\cite{low2017} intersect the same oriented lists without forming $A^3$. Shun and Tangwongsan
+parallelize the degree-ordered algorithm on multicores~\cite{shun2015}; GAP relabels by degree when the degrees look
+skewed and uses \code{dynamic,64}~\cite{beamer2015}; Green \emph{et al.} bin intersections by size~\cite{green2018}.
+These works report speed; we try to explain it with an exact cost model.
 
 \section{Method}
 \subsection{Preprocessing and representation}
-The reader parses SNAP edge lists in parallel (comment lines and extra columns ignored) and maps the
-vertex ids that occur onto $[0,n)$ preserving their order. Directed inputs are symmetrized; self-loops and
-duplicate edges are removed; every adjacency list is sorted. The result is a CSR structure with 64-bit
-offsets and 32-bit ids ($8(n{+}1)+8m$ bytes), the format the course recommends and the one in which
-sorted-set intersection is a linear scan.
+The reader parses SNAP edge lists in parallel (comments and extra columns ignored) and maps the vertex ids that
+occur onto $[0,n)$ in order. Directed inputs are symmetrized, self-loops and duplicate edges removed and adjacency
+lists sorted, giving a CSR structure with 64-bit offsets and 32-bit ids ($8(n{+}1)+8m$ bytes) in which sorted-set
+intersection is a linear scan.
 
 \textbf{Orientation.} A total order $\prec$ turns $G$ into a DAG $G^{+}$ with out-neighbourhoods
 $\Np(u)=\{v\in N(u): u\prec v\}$, so every triangle $u\prec v\prec w$ is counted exactly once, at the edge
@@ -94,29 +99,29 @@ only the suffix of $\Np(u)$ after $v$, and it stores high-degree vertices contig
 $O(|A_{uv}|+\dplus_v)$. \emph{Gallop} searches each element of the shorter list in the longer one by exponential
 then binary search~\cite{bentley1976}: $O(s\log(\ell/s))$, attractive when the lengths differ.
 \emph{Bitmap} sets the bits of $\Np(u)$ once in an $n$-bit thread-private bitmap and then probes every
-$w\in\Np(v)$, $v\in\Np(u)$: per vertex it costs $2\dplus_u+\sum_{v\in\Np(u)}\dplus_v$.
-Summed over the graph, merge pays $\sum_u\sum_{v\in\Np(u)}|A_{uv}| \approx \sum_u (\dplus_u)^2$ on top of the
-probes the bitmap makes, because it rescans $\Np(u)$ once per out-edge. We obtain the exact work of every
-vertex task, $c(u)$, by running an instrumented copy of the merge loop (counted in element steps), and the
-bitmap work in closed form.
+$w\in\Np(v)$, $v\in\Np(u)$: per vertex it costs $2\dplus_u+\sum_{v\in\Np(u)}\dplus_v$, in total
+$2m+\sum_v d^{-}_v\dplus_v$ with $d^{-}_v$ the in-degree in $G^{+}$. Merge reads the same lists but also rescans
+(the suffix of) $\Np(u)$ once per out-edge, which adds $\Theta(\sum_u(\dplus_u)^2)$ steps. We get the exact work
+of every vertex task, $c(u)$, from an instrumented copy of the merge loop (in element steps); the bitmap work is in
+closed form.
 
 \textbf{Hypothesis H.} \emph{On skewed graphs, the merge cost is dominated by the $\sum_u(\dplus_u)^2$ term at
 high-degree vertices, which the id order leaves with out-degrees close to $d_{\max}$.} Predictions:
 (P1) the merge time ratio between the id and degree-relabel orders grows with the degree skew
-$\langle d^2\rangle/\langle d\rangle^2$ and follows the ratio of the exact work; (P2) the bitmap kernel, which has no such term, stays within a small factor
-of~1 at every skew; (P3) on low-skew graphs relabelling does not pay for itself end to end.
+$\langle d^2\rangle/\langle d\rangle^2$ and follows the ratio of the exact work; (P2) the bitmap kernel, which has no
+such term, stays within a small factor of~1 at every skew; (P3) on low-skew graphs relabelling does not pay for
+itself end to end.
 
 \subsection{Correctness strategy}
 (1) Unit tests run the whole pipeline on graphs with known counts ($K_n$, wheels, cycles, Petersen, the Lab~3
-example, inputs with duplicates, reversed edges, self-loops, CRLF and sparse ids) and on 41 random and R-MAT
-graphs checked against an $O(n^3)$ brute force; every orientation, kernel, partition, synchronization policy,
-1--7 threads and 5 schedules must agree (66{,}310 checks). (2) An independent reference counter
-($u<v<w$, binary search) and a pure-Python implementation check the real graphs. (3) Every count equals the
-value published by SNAP~\cite{snap}. (4) The driver aborts if any timed run returns a different count.
+example; duplicates, reversed edges, self-loops, sparse ids) and on 41 random and R-MAT graphs against an $O(n^3)$
+brute force, for every orientation, kernel, partition, synchronization, 1--7 threads and 5 schedules (66{,}310
+checks). (2) An independent reference counter and a Python script check the real graphs, (3) whose counts equal
+SNAP's~\cite{snap}. (4) The driver aborts if a timed run returns another count.
 
 \subsection{PCAM design and OpenMP mapping}
-Table~\ref{tab:pcam} lists each design decision with the alternative we test and the measurement that
-decides it; Algorithm~\ref{alg:count} shows the resulting parallel counting phase.
+Table~\ref{tab:pcam} lists each decision, the alternative tested and the deciding measurement;
+Algorithm~\ref{alg:count} is the result.
 
 \begin{table}[t]
 \caption{PCAM decisions, the alternative tested, and the measurement used to decide.}
@@ -128,32 +133,30 @@ decides it; Algorithm~\ref{alg:count} shows the resulting parallel counting phas
 Step & Choice (alternative tested) & Deciding measurement \\
 \midrule
 Partition & vertex task $u$: all intersections of its out-edges (edge task $(u,v)$) &
-exact cost $c(u)$; largest task share $c_{\max}/W$ bounds speedup by $W/c_{\max}$ \\
+exact cost $c(u)$; largest task bounds $S\le W/c_{\max}$ \\
 Comm.\ & $G^{+}$ shared read-only; private counter, one \code{reduction(+)} (shared \code{omp atomic}
 counter; unpadded per-thread array) & slowdown of the alternatives \\
 Agglom.\ & chunks of 64 consecutive vertices (1 \dots 4096) & scheduling overhead vs.\ tail imbalance \\
 Mapping & \code{schedule(dynamic,64)}, \code{OMP\_PROC\_BIND=close}, \code{OMP\_PLACES=cores}
-(static, guided; spread, unbound) & per-thread busy time, imbalance $\lambda=\max/\mathrm{mean}$,
-vs.\ a simulator of libgomp's chunk assignment on $c(u)$ \\
+(static, guided; spread, unbound) & busy times, $\lambda=\max/\mathrm{mean}$, vs.\ a simulator of
+libgomp on $c(u)$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{algorithm}[t]
-\caption{Parallel counting phase (bitmap kernel; merge in comments)}\label{alg:count}
+\caption{Parallel counting, bitmap kernel; merge replaces lines 5--8 by
+$T\gets T+|\Np(u)_{\succ v}\cap\Np(v)|$, $v\in\Np(u)$.}\label{alg:count}
 \footnotesize
 \begin{algorithmic}[1]
 \Require $G^{+}$ in CSR, vertices numbered by rank
-\State $T\gets 0$
-\State \textbf{omp parallel reduction}(+:$T$) \Comment{private $T$ per thread}
+\State $T\gets 0$; \textbf{omp parallel reduction}(+:$T$) \Comment{private $T$}
 \State \quad $B\gets$ $n$-bit bitmap, all 0 \Comment{thread-private}
 \State \quad \textbf{omp for schedule}(dynamic,64) \textbf{nowait}
 \For{$u=0,\dots,n-1$}
-  \If{$\dplus_u<2$} \textbf{continue} \Comment{needs $v,w\in\Np(u)$}
-  \EndIf
   \For{$w\in\Np(u)$} $B[w]\gets 1$ \EndFor
   \For{$v\in\Np(u)$}
-    \For{$w\in\Np(v)$} $T\gets T+B[w]$ \EndFor \Comment{merge: $T$ += $|\Np(u)_{>v}\cap\Np(v)|$}
+    \For{$w\in\Np(v)$} $T\gets T+B[w]$ \EndFor
   \EndFor
   \For{$w\in\Np(u)$} $B[w]\gets 0$ \EndFor
 \EndFor
@@ -162,95 +165,150 @@ vs.\ a simulator of libgomp's chunk assignment on $c(u)$ \\
 \end{algorithm}
 
 \textbf{Race freedom.} During counting $G^{+}$ is read-only; a thread writes only its private counter (privatized by
-the reduction) and its private bitmap, which it clears after every task, so tasks are independent and need no
-locks or atomics. The loop carries \code{nowait} because the only cross-thread dependence, the sum, is resolved
-by the reduction at the implicit barrier closing the parallel region. The schedule is \code{schedule(runtime)}, so
-every policy in Sec.~\ref{sec:results} runs the same binary.
+the reduction) and its private bitmap, which it clears after every task, so tasks need no locks or atomics. The loop
+has \code{nowait} because the only cross-thread dependence, the sum, is resolved at the barrier that closes the
+region; \code{schedule(runtime)} lets all policies of Sec.~\ref{sec:results} use one binary.
 
-\textbf{Complexity and prediction.} CSR construction costs $O(m\log d_{\max})$ (scatter plus per-list sort),
-orientation $O(m)$, relabelling $O(n+m\log \dplus_{\max})$, and counting $O(m^{3/2})$ with degree order.
-Memory: $16m$ bytes for $G$, $4m$ for $G^{+}$, $n/8$ bytes of bitmap per thread. The merge loop carries a
-dependence through its two cursors: each step must wait for the previous comparison, so we expect it to be
-bound by load latency rather than by memory bandwidth, even though it streams adjacency lists.
+\textbf{Complexity and prediction.} CSR construction costs $O(m\log d_{\max})$, orientation $O(m)$, relabelling
+$O(n+m\log\dplus_{\max})$ and counting $O(m^{3/2})$ with degree order; $G^{+}$ adds $8(n{+}1)+4m$ bytes and the
+bitmap $n/8$ bytes per thread. Each merge step waits for the previous comparison, so we expect counting to be bound
+by load latency rather than by memory bandwidth.
 
 \section{Experimental Setup}\label{sec:setup}
-\textbf{Platform.} All results come from a KVM virtual machine with four vCPUs, one per core, of an Intel Xeon
-(Granite Rapids, family~6 model~173) at 2.3\,GHz with 48\,KiB L1d and 2\,MiB L2 per core, a shared last-level
-cache whose size the hypervisor hides, 15\,GiB of memory and one NUMA node; Ubuntu 24.04, GCC 13.3.0 with
-\code{-O3 -march=native -fopenmp}, libgomp. A triad kernel~\cite{mccalpin1995} sustains \BWone\,GB/s on one core and
-\BWfour\,GB/s on four. The host is shared with other tenants. Four cores limit the strong-scaling range; the
-repository includes a PBS job that runs the same suite on a node of the UniTN cluster (Sec.~\ref{sec:repro}).
-
-\textbf{Inputs.} Twelve SNAP graphs~\cite{snap} (Table~\ref{tab:datasets}) cover road, collaboration, web,
-communication and social networks with $2.6\cdot10^{4}$ to $1.2\cdot10^{8}$ edges. R-MAT graphs~\cite{rmat2004}
-with $2^{20}$ vertices, edge factor 16, $a\in\{0.25,0.35,\dots,0.65\}$, $b=c=d=(1-a)/3$ and permuted labels vary
-the skew at a fixed size.
-
-\textbf{Protocol and metrics.} Reading, CSR construction, orientation and counting are timed separately with
-\code{omp\_get\_wtime}. Every configuration runs once untimed and then 10~times (5 for LiveJournal and Orkut),
-interleaved round-robin with the other configurations so that drift on the shared host affects all of them alike;
-we report the median and the 90th percentile (p90, nearest rank). Speedup is $S(p)=T_{\mathrm{seq}}/T(p)$, where
-$T_{\mathrm{seq}}$ is the median time of the same kernel in a sequential function compiled without OpenMP
-pragmas, and efficiency is $E(p)=S(p)/p$. Each thread records its busy time until it leaves the loop;
-$\lambda=\max/\mathrm{mean}$ over threads is the measured imbalance. Unless stated otherwise we use degree-relabel
-orientation, vertex tasks, a reduction, \code{dynamic,64}, \code{OMP\_PROC\_BIND=close}, \code{OMP\_PLACES=cores}
-and \code{OMP\_DYNAMIC=false}.
-
-\section{Results}\label{sec:results}
 \input{tables/datasets.tex}
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{scaling.pdf}
-\caption{Strong scaling of the counting phase (degree-relabel, vertex tasks, \code{dynamic,64}): speedup
-$S(p)=T_{\mathrm{seq}}/T_p$ and efficiency $S(p)/p$ of the merge and bitmap kernels on six graphs. Points: median of
-10 runs (5 for LiveJournal and Orkut); vertical ticks reach the speedup at the 90th-percentile time; dashed: ideal.}
+\caption{Strong scaling of the counting phase (degree-relabel, vertex tasks, \code{dynamic,64}) on six graphs.
+Points: median of 10 runs (5 for LiveJournal and Orkut); ticks reach the speedup at the p90 time; dashed: ideal.}
 \label{fig:scaling}
 \end{figure*}
 
-\textbf{Correctness.} \TBD{correctness numbers}
+\textbf{Platform.} A KVM virtual machine with four vCPUs (one per core) of an Intel Xeon (Granite Rapids) at
+2.3\,GHz, 48\,KiB L1d and 2\,MiB L2 per core, a last-level cache that the hypervisor hides, 15\,GiB of memory and
+one NUMA node, shared with other tenants; Ubuntu 24.04, GCC 13.3.0 with \code{-O3 -march=native -fopenmp}, libgomp.
+A triad~\cite{mccalpin1995} sustains \BWone\,GB/s on one core, \BWfour\,GB/s on four.
 
-\textbf{Strong scaling.} \TBD{scaling}
+\textbf{Inputs.} Twelve SNAP graphs~\cite{snap}: road, collaboration, web,
+communication and social networks with $2.6\cdot10^{4}$ to $1.2\cdot10^{8}$ edges. R-MAT graphs~\cite{rmat2004}
+with $2^{20}$ vertices, edge factor 16, $a\in\{0.25,0.35,\dots,0.65\}$, $b=c=d=(1-a)/3$ and permuted labels vary
+the skew at a fixed size.
+
+\textbf{Protocol and metrics.} Reading, CSR construction, orientation and counting are timed separately
+(\code{omp\_get\_wtime}). Each configuration runs once untimed, then 10~times (5 for LiveJournal and Orkut),
+round-robin with the others so that drift on the shared host affects all alike; we report the median
+and the 90th percentile (p90, nearest rank). $S(p)=T_{\mathrm{seq}}/T(p)$, with $T_{\mathrm{seq}}$ the median time of
+the same kernel in a sequential function without OpenMP, and $E(p)=S(p)/p$; $\lambda=\max/\mathrm{mean}$ of the
+threads' busy times is the measured imbalance. Defaults: degree-relabel, vertex tasks, reduction, \code{dynamic,64},
+\code{OMP\_PROC\_BIND=close}, \code{OMP\_PLACES=cores}, \code{OMP\_DYNAMIC=false}.
+
+\textbf{Reproducibility.}\label{sec:repro} The repository holds sources, tests and scripts: \code{fetch\_datasets.sh} downloads and
+checksums the SNAP files, \code{run\_suite.sh} writes one CSV row per timed run (with host, binding and commit),
+\code{analyze.py} rebuilds every table and figure, \code{gap\_baseline.sh} runs GAP and \code{cluster/tc\_suite.pbs}
+runs the suite under PBS. \code{make} builds with the flags above, \code{make test} runs the 66{,}310 checks; the raw
+timings of this report (code commit \code{\COMMIT}) are in \code{results/local-4c/}.
+
+\section{Results}\label{sec:results}
+\textbf{Correctness and inputs.} In all \NSAMPLES{} timed runs (\NCONFIGS{} configurations) each graph returned
+one triangle count, the one SNAP publishes (Table~\ref{tab:datasets}). Reading and CSR construction take
+1.3--31$\times$ as long as the 4-thread bitmap count and relabelling 0.2--2.9$\times$, so a single count is dominated
+by preprocessing; we time it separately and charge relabelling to the orientation in P3.
+
+\textbf{Strong scaling.} Fig.~\ref{fig:scaling}, Table~\ref{tab:datasets}. On the graphs with
+$T_{\mathrm{seq}}>20$\,ms except roadNet-CA, both kernels reach $S(4)=3.3$--$4.0$ (median) and $S(4)\ge3.2$ at the
+p90; the parallel code on one thread is within 8\% of $T_{\mathrm{seq}}$ and $\lambda<1.01$, so dynamic scheduling
+leaves no idle time. LiveJournal and Orkut scale superlinearly, $S(4)=4.3$--$5.0$, and still reach $S(4)\ge4.0$
+at the p90 (Sec.~\ref{sec:discussion}).
+Efficiency is lower on HepTh ($T_{\mathrm{seq}}=0.37$\,ms), where the parallel region costs as much as the work, and
+on roadNet-CA, where chunk dispatch is expensive relative to the tiny tasks.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{hypothesis.pdf}
-\caption{Hypothesis H. (a) Counting time with id order over time with degree-relabel order, one thread, versus degree
-skew, per kernel; black bars: ratio of the exact merge work. (b) The same ratio for orientation plus counting at
-$p=4$. Filled: SNAP graphs; hollow: R-MAT. Medians of 10 runs.}
+\caption{Hypothesis H: time with id order over time with degree-relabel order, versus degree skew. (a) Counting,
+one thread; bars: ratio of the exact work (model). (b) Orientation plus counting, $p=4$; below 1, relabelling does
+not pay off. Medians of 5--10 runs.}
 \label{fig:hyp}
 \end{figure}
 
-\textbf{Hypothesis H.} \TBD{hypothesis}
+\textbf{Hypothesis H.} Fig.~\ref{fig:hyp}(a) confirms P1. With one thread, the id order slows merge by 1.1$\times$
+on roadNet-CA (skew 1.1), by 1.5--2.6$\times$ on the collaboration and social graphs (skew 2.4--7.1) and by
+8--22$\times$ on web-Google, wiki-Talk, Youtube and Skitter (skew 17--700). On the last three the merge work under id
+order is 2.9--17.8$\times$ the bitmap's probe count, so rescans of hub lists dominate, as H states. The work model
+gives the ratio within 16\% up to skew 3.3 and on wiki-Talk but overestimates it 1.7--1.8$\times$ on the other
+five because steps differ in cost: a step of a long hub merge takes 2.4--3.1\,ns, one of the short merges of the
+degree order 4.3--5.2\,ns (web-Google, Youtube, Skitter), and on LiveJournal and Orkut, whose crawl order already
+keeps neighbours close, relabelling raises the step cost 1.7$\times$~\cite{balaji2018}. P2 holds only in part:
+the bitmap is far less sensitive (0.89--3.1$\times$) but not insensitive, since its probe term
+$\sum_v d^{-}_v\dplus_v$ also grows when hubs keep large out-degrees (web-Google: 7.5$\times$ predicted); on
+LiveJournal and Orkut the id order is even faster for it, for the same locality reason. P3
+(Fig.~\ref{fig:hyp}(b)): with its cost included, relabelling pays off for merge on all graphs except roadNet-CA and
+HepTh (up to 20.5$\times$ on Skitter), but for the bitmap only on web-Google (1.33$\times$) and wiki-Talk
+(1.16$\times$); elsewhere it makes orientation plus counting up to 2.1$\times$ slower. On R-MAT, whose permuted
+labels make the id order random, the merge ratio grows with skew from 1.0 to 2.8 and the model predicts it within
+8\% on all five graphs, as expected if step costs differ only where one order has locality; relabelling pays off for
+the bitmap only at the highest skew (1.13$\times$). GAP's \code{tc}~\cite{beamer2015} (relabel if sampled
+degrees look skewed, then merge) takes 1.04$\times$ the time of our relabelling plus merge at $p=4$ and 1.58$\times$
+that of relabelling plus bitmap (geometric means); it is 3.4$\times$ faster on roadNet-CA, where it skips the
+relabelling that P3 finds wasteful.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{schedule.pdf}
-\caption{OpenMP schedules at $p=4$. (a) Measured imbalance $\lambda$ (max/mean thread busy time) versus the
-prediction of the schedule simulator, for every graph, orientation and kernel; dashed: equality. (b) Geometric
-mean over graphs of the counting time relative to \code{dynamic,64} (degree-relabel); st: static, dy: dynamic,
-gu: guided, chunk after the comma.}
+\caption{OpenMP schedules at $p=4$. (a) Measured imbalance $\lambda$ versus the simulator's prediction, all
+graphs, orientations and kernels. (b) Counting time relative to \code{dynamic,64}, geometric mean over graphs
+(degree-relabel); st/dy/gu: static/dynamic/guided, then the chunk.}
 \label{fig:sched}
 \end{figure}
 
-\textbf{Scheduling and load balance.} \TBD{schedule}
+\textbf{Scheduling and load balance.} Over \NSCHED{} combinations of graph, orientation, kernel and schedule the
+simulator predicts the measured imbalance with a median error of \SCHEDERR{} (\SCHEDERRHI{} when $\lambda>1.2$;
+Fig.~\ref{fig:sched}(a)), so the slowdowns in (b) are predictable from $c(u)$. Degree-relabel numbers hubs last, so
+static blocks give the last thread the heaviest tasks (1.5--3.8$\times$ slower except on roadNet-CA); guided
+is 6--8\% faster under degree order, but under id order its large first chunks take all hubs (up to 4.1$\times$
+slower); one-vertex chunks pay a dispatch per vertex, and 4096-vertex chunks leave threads idle on small graphs
+(Facebook: 3.7$\times$). Chunks of 64--256 are robust: within 10\% of the best schedule in 27 of 32 cases, at worst
+1.33$\times$ (roadNet-CA, where a 64-vertex chunk holds under 1\,\textmu s of work).
 
-\textbf{Ablations.} \TBD{ablations}
+\textbf{Partition, communication, mapping.} Under degree order the largest vertex task is at most 0.54\% of the
+work (0.12\% above a million edges), so vertex tasks limit the speedup only beyond 185 threads. Under id order
+Youtube's hub task is 33\% of the work and caps $S$ at 3.0 (merge: 2.8, $\lambda=1.43$); edge tasks remove the cap
+(1.44$\times$ faster, $\lambda=1.00$; Skitter: 1.29$\times$) but cost 4\% more (up to 17\%) under degree order. A
+shared \code{omp atomic} counter updated after each intersection is 2.6$\times$ (merge) and 5.0$\times$ (bitmap)
+slower than the reduction (geometric means), and unpadded per-thread slots 1.2$\times$ and 1.6$\times$ (false
+sharing). Binding close, spread or not at all changes the 4-thread time by at most 11\%, no more than the 1-thread
+time (8\%), i.e.\ within the host's drift.
 
-\section{Discussion and Limitations}
-\TBD{discussion}
+\section{Discussion and Limitations}\label{sec:discussion}
+\textbf{Where the bitmap helps, and where it fails.} Under degree order the bitmap is 1.2--5.8$\times$ faster
+than merge on ten graphs: it replaces the rescans of $\Np(u)$ by $2\dplus_u$ bit writes, and its probes are
+independent loads, whereas each merge step waits for the previous comparison (0.6--3.6\,ns per probe against
+2.4--7.6\,ns per merge step). It ties on HepTh and loses on roadNet-CA (1.3$\times$), whose lists hold 1--4
+vertices, so setting and clearing bits costs as much as intersecting. Its $n/8$ bytes per thread fit in the
+2\,MiB L2 only up to $1.6\cdot10^{7}$ vertices.
+
+\textbf{Bottleneck and superlinear speedup.} At $p=4$ the kernels read adjacency data at 2.4--5.3\,GB/s on
+LiveJournal and Orkut, against \BWfour\,GB/s for the triad: as predicted, counting is bound by load latency, not
+bandwidth.
+LiveJournal and Orkut scale superlinearly: with the bitmap the four threads together are busy only
+0.83--0.87$\times$ as long as one thread. With \code{dynamic,64} the threads work on neighbouring vertex ranges at
+the same time and share out-neighbourhood lists, so a line one thread fetches serves the others: on LiveJournal the
+threads of dynamic (chunks of 16 or more) and guided schedules are busy 0.87--0.94$\times$ as long as one thread,
+those of static blocks, which work far apart, 0.97--1.01$\times$. Confirming this needs hardware counters, which the VM does not expose.
+
+\textbf{Limitations.} A shared 4-vCPU VM adds noise (p90 typically 6\%, at most 2$\times$, above the
+median), hides cache sizes and
+frequency, and cannot show bandwidth saturation or NUMA effects; the cluster job covers larger $p$. The work model
+counts steps, not cache misses (errors up to 1.8$\times$). We did not evaluate SIMD intersection or
+binning~\cite{green2018}.
 
 \section{Conclusion}
-\TBD{conclusion}
-
-\section{Reproducibility and Artifacts}\label{sec:repro}
-The repository (commit \code{\COMMIT}) contains the sources, unit tests and these scripts:
-\code{fetch\_datasets.sh} downloads the SNAP files and checks their SHA-256; \code{run\_suite.sh} runs every
-experiment of this report and writes one CSV row per timed run (with host, thread binding and commit);
-\code{analyze.py} rebuilds every table and figure from those rows; \code{cluster/tc\_suite.pbs} runs the suite
-under PBS on the UniTN cluster. \code{make} builds with the flags above, \code{make test} runs the 66{,}310 checks,
-and \code{bin/tc graph.txt --verify} counts one graph. The raw timings behind this report are in
-\code{results/local-4c/}.
+Degree ordering, vertex tasks, a reduction and \code{dynamic,64} give 3.3--5.0$\times$ on four cores for graphs
+above a million edges, and every variant returns SNAP's counts. Merging costs are governed by the hub out-degrees that
+the vertex order leaves (up to 22$\times$, predicted within 1.8$\times$); a thread-private bitmap removes most of
+this sensitivity and is faster on 10 of 12 graphs, so with it relabelling rarely pays off. Next: test the simulator
+on 32 cores.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}

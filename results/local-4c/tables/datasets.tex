@@ -1,0 +1,26 @@
+\begin{table*}[t]
+\centering
+\caption{Datasets (symmetrized, without self-loops and duplicates) and main results; skew $=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing on 4 threads. $T_{\mathrm{seq}}$: sequential counting (no OpenMP), degree-relabel; $S$ ($E$): speedup (efficiency) at $p=4$, dynamic,64. Medians of 10 runs (5 for LiveJournal and Orkut). Every count equals SNAP's.}
+\label{tab:datasets}
+\setlength{\tabcolsep}{3.2pt}
+\footnotesize
+\begin{tabular}{lrrrrrr|rrr|rrrr}
+\toprule
+ & & & & & & & \multicolumn{3}{c|}{Preprocessing} & \multicolumn{2}{c}{Merge} & \multicolumn{2}{c}{Bitmap} \\
+Graph & $|V|$ & $|E|$ & $d_{\max}$ & $\bar d$ & Skew & Triangles & Read & CSR & Relabel & $T_{\mathrm{seq}}$ & $S$ ($E$) & $T_{\mathrm{seq}}$ & $S$ ($E$) \\
+\midrule
+ca-HepTh & 9.88K & 26K & 65 & 5.3 & 2.4 & 28,339 & 2.52\,ms & 1.51\,ms & 224\,\textmu s & 366\,\textmu s & 2.59 (0.65) & 357\,\textmu s & 2.53 (0.63) \\
+ca-CondMat & 23.1K & 93.4K & 279 & 8.1 & 2.7 & 173,361 & 8.04\,ms & 5.44\,ms & 661\,\textmu s & 2.15\,ms & 3.56 (0.89) & 1.54\,ms & 3.34 (0.83) \\
+ca-AstroPh & 18.8K & 198K & 504 & 21.1 & 3.1 & 1,351,441 & 14.2\,ms & 9.34\,ms & 1.29\,ms & 15.2\,ms & 3.84 (0.96) & 3.94\,ms & 3.15 (0.79) \\
+ego-Facebook & 4.04K & 88.2K & 1.04K & 43.7 & 2.4 & 1,612,010 & 4.76\,ms & 1.71\,ms & 933\,\textmu s & 10.1\,ms & 3.54 (0.88) & 1.76\,ms & 2.75 (0.69) \\
+com-DBLP & 317K & 1.05M & 343 & 6.6 & 3.3 & 2,224,385 & 41.5\,ms & 17.9\,ms & 7.15\,ms & 26.1\,ms & 3.56 (0.89) & 21\,ms & 3.34 (0.83) \\
+roadNet-CA & 1.97M & 2.77M & 12 & 2.8 & 1.1 & 120,676 & 180\,ms & 112\,ms & 27.2\,ms & 20.5\,ms & 2.66 (0.67) & 26.4\,ms & 2.85 (0.71) \\
+web-Google & 876K & 4.32M & 6.33K & 9.9 & 17.2 & 13,391,903 & 175\,ms & 157\,ms & 38.8\,ms & 134\,ms & 3.88 (0.97) & 102\,ms & 3.78 (0.94) \\
+com-Youtube & 1.13M & 2.99M & 28.8K & 5.3 & 93.9 & 3,056,386 & 114\,ms & 84.9\,ms & 24.8\,ms & 192\,ms & 3.60 (0.90) & 87.3\,ms & 3.75 (0.94) \\
+wiki-Talk & 2.39M & 4.66M & 100K & 3.9 & 694.7 & 9,203,519 & 160\,ms & 174\,ms & 43.2\,ms & 387\,ms & 3.75 (0.94) & 131\,ms & 3.60 (0.90) \\
+as-Skitter & 1.7M & 11.1M & 35.5K & 13.1 & 110.5 & 28,769,868 & 333\,ms & 247\,ms & 106\,ms & 961\,ms & 3.99 (1.00) & 391\,ms & 3.84 (0.96) \\
+com-LiveJournal & 4M & 34.7M & 14.8K & 17.3 & 7.1 & 177,820,130 & 1.26\,s & 904\,ms & 331\,ms & 8.64\,s & 4.77 (1.19) & 3.73\,s & 4.98 (1.24) \\
+com-Orkut & 3.07M & 117M & 33.3K & 76.3 & 5.1 & 627,584,181 & 4.99\,s & 3.55\,s & 1.18\,s & 72.3\,s & 4.32 (1.08) & 30.7\,s & 4.60 (1.15) \\
+\bottomrule
+\end{tabular}
+\end{table*}

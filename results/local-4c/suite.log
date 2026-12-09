@@ -1,0 +1,109 @@
+[18:16:01] experiment env (threads:  1 2 3 4; PMAX=4; runs=10)
+[18:16:01] experiment validate (threads:  1 2 3 4; PMAX=4; runs=10)
+66310 checks, 0 failures
+[18:16:08]   ca-HepTh: count matches reference counter and SNAP (28339)
+[18:16:08]   ca-CondMat: count matches reference counter and SNAP (173361)
+[18:16:08]   ca-AstroPh: count matches reference counter and SNAP (1351441)
+[18:16:08]   ego-Facebook: count matches reference counter and SNAP (1612010)
+[18:16:09]   com-DBLP: count matches reference counter and SNAP (2224385)
+[18:16:10]   roadNet-CA: count matches reference counter and SNAP (120676)
+[18:16:15]   web-Google: count matches reference counter and SNAP (13391903)
+[18:16:22]   com-Youtube: count matches reference counter and SNAP (3056386)
+[18:16:41]   wiki-Talk: count matches reference counter and SNAP (9203519)
+[18:17:16]   as-Skitter: count matches reference counter and SNAP (28769868)
+[18:18:28]   com-LiveJournal: count matches reference counter and SNAP (177820130)
+[18:29:30]   com-Orkut: count matches reference counter and SNAP (627584181)
+[18:29:30] experiment scaling (threads:  1 2 3 4; PMAX=4; runs=10)
+[18:29:30]   ca-HepTh done
+[18:29:30]   ca-CondMat done
+[18:29:31]   ca-AstroPh done
+[18:29:31]   ego-Facebook done
+[18:29:33]   com-DBLP done
+[18:29:36]   roadNet-CA done
+[18:29:46]   web-Google done
+[18:29:56]   com-Youtube done
+[18:30:16]   wiki-Talk done
+[18:31:04]   as-Skitter done
+[18:34:45]   com-LiveJournal done
+[19:25:31] resume after VM restart
+[19:25:31] experiment orient (threads:  1 2 3 4; PMAX=4; runs=10)
+[19:25:31]   ca-HepTh done
+[19:25:31]   ca-CondMat done
+[19:25:34]   ca-AstroPh done
+[19:25:35]   ego-Facebook done
+[19:25:42]   com-DBLP done
+[19:25:51]   roadNet-CA done
+[19:26:42]   web-Google done
+[19:27:49]   com-Youtube done
+[19:30:07]   wiki-Talk done
+[19:37:07]   as-Skitter done
+[19:42:29]   com-LiveJournal done
+[20:32:52]   com-Orkut done
+[20:32:52] all done -> /home/user/work/repo/results/local-4c
+[20:32:53] experiment scaling (threads:  1 2 3 4; PMAX=4; runs=10)
+[21:04:31]   com-Orkut done
+[21:04:31] all done -> /home/user/work/repo/results/local-4c
+[21:04:31] experiment schedule (threads:  1 2 3 4; PMAX=4; runs=10)
+[21:04:31]   ca-HepTh done
+[21:04:31]   ca-CondMat done
+[21:04:32]   ca-AstroPh done
+[21:04:34]   ego-Facebook done
+[21:04:36]   com-DBLP done
+[21:04:41]   roadNet-CA done
+[21:05:38]   web-Google done
+[21:08:29]   com-Youtube done
+[21:13:09]   wiki-Talk done
+[21:35:31]   as-Skitter done
+[21:38:41]   com-LiveJournal done
+[21:38:41] all done -> /home/user/work/repo/results/local-4c
+[21:38:41] experiment rmat (threads:  1 2 3 4; PMAX=4; runs=10)
+[21:42:41]   rmat a=0.25 done
+[21:46:45]   rmat a=0.35 done
+[21:52:40]   rmat a=0.45 done
+[22:04:27]   rmat a=0.55 done
+[22:22:44]   rmat a=0.65 done
+[22:22:44] all done -> /home/user/work/repo/results/local-4c
+[22:22:44] experiment partition (threads:  1 2 3 4; PMAX=4; runs=10)
+[22:22:44]   ca-HepTh done
+[22:22:44]   ca-CondMat done
+[22:22:44]   ca-AstroPh done
+[22:22:45]   ego-Facebook done
+[22:22:46]   com-DBLP done
+[22:22:48]   roadNet-CA done
+[22:22:58]   web-Google done
+[22:23:20]   com-Youtube done
+[22:24:01]   wiki-Talk done
+[22:26:36]   as-Skitter done
+[22:27:23]   com-LiveJournal done
+[22:27:23] experiment sync (threads:  1 2 3 4; PMAX=4; runs=10)
+[22:27:23]   ca-HepTh done
+[22:27:23]   ca-CondMat done
+[22:27:23]   ca-AstroPh done
+[22:27:24]   ego-Facebook done
+[22:27:25]   com-DBLP done
+[22:27:26]   roadNet-CA done
+[22:27:32]   web-Google done
+[22:27:35]   com-Youtube done
+[22:27:41]   wiki-Talk done
+[22:28:01]   as-Skitter done
+[22:28:55]   com-LiveJournal done
+[22:28:55] all done -> /home/user/work/repo/results/local-4c
+[22:28:55] experiment affinity (threads:  1 2 3 4; PMAX=4; runs=10)
+[22:30:29]   as-Skitter done
+[22:37:11]   com-LiveJournal done
+[22:37:11] experiment micro (threads:  1 2 3 4; PMAX=4; runs=10)
+kind,threads,value,unit
+triad_bandwidth,1,14.273,GB/s
+triad_bandwidth,2,25.299,GB/s
+triad_bandwidth,3,38.346,GB/s
+triad_bandwidth,4,46.288,GB/s
+merge_ns_per_iter,1,1.3706,ns
+merge_ns_per_iter,2,1.3777,ns
+merge_ns_per_iter,3,1.4662,ns
+merge_ns_per_iter,4,1.4854,ns
+bitmap_ns_per_probe,1,0.2845,ns
+bitmap_ns_per_probe,2,0.3325,ns
+bitmap_ns_per_probe,3,0.4919,ns
+bitmap_ns_per_probe,4,0.4522,ns
+[22:37:18] all done -> /home/user/work/repo/results/local-4c
+[22:37:18] SUITE FINISHED
