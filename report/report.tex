@@ -164,8 +164,8 @@ $T\gets T+|\Np(u)_{\succ v}\cap\Np(v)|$, $v\in\Np(u)$.}\label{alg:count}
 \end{algorithmic}
 \end{algorithm}
 
-\textbf{Race freedom.} During counting $G^{+}$ is read-only; a thread writes only its private counter (privatized by
-the reduction) and its private bitmap, which it clears after every task, so tasks need no locks or atomics. The loop
+\textbf{Race freedom.} During counting $G^{+}$ is read-only; a thread writes only its private counter and its
+private bitmap, which it clears after every task, so tasks need no locks or atomics. The loop
 has \code{nowait} because the only cross-thread dependence, the sum, is resolved at the barrier that closes the
 region; \code{schedule(runtime)} lets all policies of Sec.~\ref{sec:results} use one binary.
 
@@ -203,7 +203,8 @@ the same kernel in a sequential function without OpenMP, and $E(p)=S(p)/p$; $\la
 threads' busy times is the measured imbalance. Defaults: degree-relabel, vertex tasks, reduction, \code{dynamic,64},
 \code{OMP\_PROC\_BIND=close}, \code{OMP\_PLACES=cores}, \code{OMP\_DYNAMIC=false}.
 
-\textbf{Reproducibility.}\label{sec:repro} The repository holds sources, tests and scripts: \code{fetch\_datasets.sh} downloads and
+\textbf{Reproducibility.}\label{sec:repro} The repository
+\url{https://github.com/Sam-Chhabra/parco-triangle-counting} holds sources, tests and scripts: \code{fetch\_datasets.sh} downloads and
 checksums the SNAP files, \code{run\_suite.sh} writes one CSV row per timed run (with host, binding and commit),
 \code{analyze.py} rebuilds every table and figure, \code{gap\_baseline.sh} runs GAP and \code{cluster/tc\_suite.pbs}
 runs the suite under PBS. \code{make} builds with the flags above, \code{make test} runs the 66{,}310 checks; the raw

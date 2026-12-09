@@ -4,6 +4,8 @@ Exact triangle counting on simple undirected graphs, parallelized with OpenMP.
 Course: *Introduction to Parallel Computing*, University of Trento, a.y. 2026-27.
 Author: Samrath Singh Chhabra (237275), samrathsingh.chhabra@studenti.unitn.it
 
+Repository: https://github.com/Sam-Chhabra/parco-triangle-counting
+
 The report is in [`report/report.pdf`](report/report.pdf); every figure and table
 in it is regenerated from the raw CSV files in `results/` by `scripts/analyze.py`.
 
