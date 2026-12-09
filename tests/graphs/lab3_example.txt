@@ -1,0 +1,12 @@
+# Lab 3 example graph (vertices A..F = 0..5); 6 triangles:
+# ABE, ADE, BCE, BCF, BEF, CEF
+0 1
+1 5
+5 4
+4 3
+3 0
+0 4
+4 1
+1 2
+2 4
+2 5

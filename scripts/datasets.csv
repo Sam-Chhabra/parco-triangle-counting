@@ -1,0 +1,13 @@
+name,file,url,snap_triangles,sha256,kind
+ca-HepTh,ca-HepTh.txt.gz,https://snap.stanford.edu/data/ca-HepTh.txt.gz,28339,7235c7e11887f8a32dfd03a3aa0c77efdf89d41591a959c7d6e4ca11b1299bb5,collaboration
+ca-CondMat,ca-CondMat.txt.gz,https://snap.stanford.edu/data/ca-CondMat.txt.gz,173361,11b47db52441ce0140f2ec54999345459fecbc52ff6f9fe3956dc3cad9835872,collaboration
+ca-AstroPh,ca-AstroPh.txt.gz,https://snap.stanford.edu/data/ca-AstroPh.txt.gz,1351441,51bf1e2cace269b884481a8502474efa67c0fd01d998ff7f5a154d7d3e527f27,collaboration
+ego-Facebook,facebook_combined.txt.gz,https://snap.stanford.edu/data/facebook_combined.txt.gz,1612010,125e84db872eeba443d270c70315c256b0af43a502fcfe51f50621166ad035d7,social
+com-DBLP,com-dblp.ungraph.txt.gz,https://snap.stanford.edu/data/bigdata/communities/com-dblp.ungraph.txt.gz,2224385,9eb0bd30312ddd04e2624f7c36c0983a2e99b116f0385be5a7fce6d6170f4cb3,collaboration
+roadNet-CA,roadNet-CA.txt.gz,https://snap.stanford.edu/data/roadNet-CA.txt.gz,120676,383f7b14424530a9e25c392969a9c19dace32ebcfd141f0967a1433498c2acdd,road
+web-Google,web-Google.txt.gz,https://snap.stanford.edu/data/web-Google.txt.gz,13391903,bcac0af0471d749f4a8c010bca92b61cf2868a0570741de06892fc062f265ea6,web
+com-Youtube,com-youtube.ungraph.txt.gz,https://snap.stanford.edu/data/bigdata/communities/com-youtube.ungraph.txt.gz,3056386,dff1b97ba7d2fa9c59884b67dcd2275e717ff9501f86ed82ce6582ed4971f3e0,social
+wiki-Talk,wiki-Talk.txt.gz,https://snap.stanford.edu/data/wiki-Talk.txt.gz,9203519,0f3fd7bb8435ad0d46bd3cd06d2fb947c72d298a9310c8ce82b4d29ef973fb9f,communication
+as-Skitter,as-skitter.txt.gz,https://snap.stanford.edu/data/as-skitter.txt.gz,28769868,743d4f91fbcbcace4a70d44d1190fe75869faa1398d3eb73bb2d7663c2417510,internet
+com-LiveJournal,com-lj.ungraph.txt.gz,https://snap.stanford.edu/data/bigdata/communities/com-lj.ungraph.txt.gz,177820130,e0e8996341b963ecbe0a572c71446c03fd6e93a6c521578eaae7566c68ff608e,social
+com-Orkut,com-orkut.ungraph.txt.gz,https://snap.stanford.edu/data/bigdata/communities/com-orkut.ungraph.txt.gz,627584181,f73e33fb685f411a10c952f2ba3ea788380b91a17bc636e38da1a23f6c6b2bc6,social

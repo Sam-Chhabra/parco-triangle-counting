@@ -1,0 +1,88 @@
+# Parallel triangle counting with OpenMP (PARCO Deliverable 1)
+
+Exact triangle counting on simple undirected graphs, parallelized with OpenMP.
+Course: *Introduction to Parallel Computing*, University of Trento, a.y. 2026-27.
+Author: Samrath Singh Chhabra (237275), samrathsingh.chhabra@studenti.unitn.it
+
+The report is in [`report/report.pdf`](report/report.pdf); every figure and table
+in it is regenerated from the raw CSV files in `results/` by `scripts/analyze.py`.
+
+## What is implemented
+
+| Stage | File | Notes |
+|---|---|---|
+| Edge-list reader | `src/graph.cpp` | SNAP text format (`#`/`%` comments, extra columns ignored), parallel parsing, ids compacted monotonically to `[0, n)` |
+| Simple undirected CSR | `src/graph.cpp` | symmetrize, drop self-loops and duplicate edges, sorted adjacency lists |
+| Orientation (DAG `G+`) | `src/graph.cpp` | `id` (u→v iff u<v), `degree` (by (degree, id)), `degree-relabel` (same order, vertices renumbered by rank) |
+| Counting kernels | `src/count.cpp` | `merge` (branch-free two-pointer), `gallop` (exponential + binary search), `hash` (per-thread bitmap) |
+| Parallelization | `src/count.cpp` | `omp for schedule(runtime)` over vertices or over edges of `G+`; `reduction(+)`, or (ablation) a shared `omp atomic` counter / an unpadded per-thread array |
+| Sequential baseline | `src/count.cpp` | same kernels without any OpenMP construct (`--seq`) |
+| Reference counter | `src/count.cpp` | independent u<v<w check with binary search, used by `--verify` |
+| Work model + schedule simulator | `src/model.cpp` | exact merge cost per vertex task (instrumented kernel); predicted imbalance of `static`/`dynamic`/`guided` |
+| Microbenchmarks | `src/microbench.cpp` | STREAM-like triad bandwidth, in-cache merge and bitmap loop speed |
+| Tests | `tests/test_tc.cpp` | 66,310 checks: tiny graphs with known counts, random graphs vs brute force, every variant, thread count and schedule |
+
+## Build and test
+
+Requirements: a C++17 compiler with OpenMP (GCC ≥ 9), GNU make, bash, curl;
+Python 3 with numpy, pandas and matplotlib for the plots.
+
+```bash
+make            # bin/tc, bin/test_tc, bin/microbench
+make test       # unit tests + CLI checks on tests/graphs
+```
+
+Compiler flags (Makefile): `-O3 -march=native -std=c++17 -fopenmp -Wall -Wextra -DNDEBUG`.
+The binary embeds the git commit and the flags and writes them to every CSV row.
+
+## Run
+
+```bash
+scripts/fetch_datasets.sh                       # SNAP graphs -> data/gz/ (SHA-256 checked)
+gunzip -c data/gz/com-youtube.ungraph.txt.gz > /tmp/youtube.txt
+OMP_PROC_BIND=close OMP_PLACES=cores \
+  bin/tc /tmp/youtube.txt --orient degree-relabel --kernel merge,hash \
+         --threads 1,2,4 --schedule dynamic:64 --seq --runs 10 --verify
+```
+
+Main options: `--orient id,degree,degree-relabel`, `--kernel merge,gallop,hash`,
+`--partition vertex,edge`, `--sync reduction,atomic,shared-array`,
+`--threads 1,2,4`, `--schedule static,dynamic:64,guided:1`, `--runs`, `--warmup`,
+`--verify`, `--expect N`, `--model`, `--csv/--prep-csv/--stats-csv/--model-csv FILE`.
+Synthetic graphs: `bin/tc "rmat:scale=20,ef=16,a=0.57,b=0.19,c=0.19,seed=1"`.
+
+Timing protocol: input reading, CSR construction and orientation are timed
+separately from the counting phase; each configuration gets 1 warm-up run and
+10 timed runs (5 for com-LiveJournal and com-Orkut), interleaved across
+configurations; we report the median and the 90th percentile (nearest rank).
+
+## Reproduce the experiments
+
+```bash
+DATA_GZ=data/gz scripts/run_suite.sh results/<machine>     # all experiments
+python3 scripts/analyze.py results/<machine>               # figures + tables
+```
+
+On the UniTN cluster (PBS), from the repository root on the login node:
+
+```bash
+scripts/fetch_datasets.sh
+qsub scripts/cluster/tc_suite.pbs       # see scripts/cluster/README.md
+```
+
+## Datasets
+
+`scripts/datasets.csv` lists every graph with its URL, SHA-256 and the triangle
+count published by SNAP; the `validate` experiment checks that our count equals
+it. Directed SNAP graphs are symmetrized (an edge in either direction becomes
+one undirected edge); self-loops and duplicates are removed.
+
+## Repository layout
+
+```
+src/            C++ sources (tc driver, graph, kernels, model, microbenchmark)
+tests/          unit tests and tiny graphs with known counts
+scripts/        dataset download, experiment suite, analysis, PBS job
+results/<host>/ raw CSV samples, environment description, figures, tables
+report/         LaTeX source and PDF of the report
+```

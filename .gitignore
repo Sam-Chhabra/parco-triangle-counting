@@ -1,0 +1,12 @@
+bin/
+data/
+*.part
+__pycache__/
+report/*.aux
+report/*.log
+report/*.out
+report/*.bbl
+report/*.blg
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz

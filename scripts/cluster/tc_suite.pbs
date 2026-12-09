@@ -1,0 +1,37 @@
+#!/bin/bash
+# PBS job: build the code on the compute node and run the whole suite on one
+# node of the UniTN HPC cluster. Submit from the repository root:
+#
+#   qsub scripts/cluster/tc_suite.pbs
+#
+# Results go to results/cluster-<jobid>/ (raw CSV + env.txt + log).
+# If the queue accepts more cores per node, raise ncpus (the script uses all
+# the cores it receives: thread counts 1,2,4,...,NCPUS).
+#PBS -N tc_suite
+#PBS -q shortCPUQ
+#PBS -l select=1:ncpus=32:mem=48gb
+#PBS -l walltime=05:50:00
+#PBS -j oe
+
+set -euo pipefail
+cd "${PBS_O_WORKDIR:-$(dirname "$0")/../..}"
+
+module load GCC/13.3.0 2>/dev/null || module load gcc 2>/dev/null || true
+
+JOB="${PBS_JOBID:-manual}"
+JOB="${JOB%%.*}"
+OUT="results/cluster-$JOB"
+mkdir -p "$OUT"
+exec > >(tee -a "$OUT/job.log") 2>&1
+
+echo "job $JOB on $(hostname), NCPUS=${NCPUS:-?}"
+make clean >/dev/null
+make -j"${NCPUS:-4}" all
+export NCPUS="${NCPUS:-$(nproc)}"
+# Large graphs are decompressed to node-local scratch when available.
+export DATA_TXT="${TMPDIR:-/tmp}/tc-data-$JOB"
+mkdir -p "$DATA_TXT"
+trap 'rm -rf "$DATA_TXT"' EXIT
+
+scripts/run_suite.sh "$OUT" ${EXPERIMENTS:-env validate scaling orient schedule partition sync affinity rmat micro}
+echo "finished: $(date -Is)"
