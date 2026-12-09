@@ -53,6 +53,14 @@ timings add `#PBS -l place=excl` (whole node, may wait longer in the queue).
 
 Progress is logged to `results/cluster-<jobid>/job.log`.
 
+Optional external baseline (GAP benchmark `tc`, about 20 min): clone it once on
+the login node, then add `GAP=1` to the first job:
+
+```bash
+git clone https://github.com/sbeamer/gapbs.git ext/gapbs && git -C ext/gapbs checkout 941462c7c42e
+qsub -v EXPERIMENTS="env validate scaling micro",GAP=1 scripts/cluster/tc_suite.pbs
+```
+
 ## 4. Bring the results back
 
 From your laptop (VPN on):

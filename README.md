@@ -63,6 +63,13 @@ DATA_GZ=data/gz bash scripts/run_suite.sh results/<machine>   # all experiments
 python3 scripts/analyze.py results/<machine>               # figures + tables
 ```
 
+External baseline: `scripts/gap_baseline.sh OUTDIR [threads ...]` clones the
+[GAP Benchmark Suite](https://github.com/sbeamer/gapbs) at a pinned commit
+(`941462c7c42e`), compiles its `tc` with the same flags, runs it on every
+dataset (1 warm-up + 10 trials, 5 for the two largest graphs), checks its count
+against SNAP and writes `OUTDIR/gap.csv`; `analyze.py` compares it with our
+orientation + counting time.
+
 On the UniTN cluster (PBS), from the repository root on the login node:
 
 ```bash

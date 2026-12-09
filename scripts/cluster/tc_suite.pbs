@@ -34,4 +34,7 @@ mkdir -p "$DATA_TXT"
 trap 'rm -rf "$DATA_TXT"' EXIT
 
 bash scripts/run_suite.sh "$OUT" ${EXPERIMENTS:-env validate scaling orient schedule partition sync affinity rmat micro}
+# Optional external baseline (qsub -v GAP=1,...): needs ext/gapbs, cloned on the
+# login node beforehand because compute nodes may have no internet access.
+if [ "${GAP:-0}" = 1 ]; then bash scripts/gap_baseline.sh "$OUT" "$NCPUS"; fi
 echo "finished: $(date -Is)"

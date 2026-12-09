@@ -175,7 +175,7 @@ def validation(R, lines):
 # ---------------------------------------------------------------------------
 # Table I: datasets, preprocessing and main results.
 # ---------------------------------------------------------------------------
-def dataset_table(R, out, lines):
+def dataset_table(R, out, lines, gap=None):
     stats = R.load("stats")
     prep = R.load("prep")
     oprep = R.load("orient_prep")
@@ -210,22 +210,34 @@ def dataset_table(R, out, lines):
                      f"orient(relabel)={t_or:.5f}s orient(id)={t_id:.5f}s | merge Tseq={tm:.5f}s "
                      f"S{pmax}={sm_:.2f} E={sm_ / pmax:.2f} | hash Tseq={th:.5f}s S{pmax}={sh_:.2f} "
                      f"E={sh_ / pmax:.2f} | hash/merge seq speedup={tm / th:.2f}")
+    gap = gap or {}
+    has_gap = any(k[1] == pmax for k in gap)
+
+    def gapr(ds):
+        v = gap.get((str(ds), pmax))
+        return f"{v[0] / v[1]:.2f}$\\times$" if v and np.isfinite(v[1]) else "--"
+
     tex = [r"\begin{table*}[t]", r"\centering",
            r"\caption{Datasets (SNAP, symmetrized, without self-loops and duplicates) and main results. "
            r"Skew $=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing times use all " + str(pmax) +
            r" threads. $T_{\mathrm{seq}}$: sequential counting phase (no OpenMP), degree-relabel orientation; "
            r"$S$ and $E$: speedup and efficiency at $p=" + str(pmax) + r"$, dynamic,64. Medians of 10 runs "
-           r"(5 for LiveJournal and Orkut). Every triangle count equals the value published by SNAP.}",
-           r"\label{tab:datasets}", r"\setlength{\tabcolsep}{3.2pt}", r"\footnotesize",
-           r"\begin{tabular}{lrrrrrr|rrr|rrrr}", r"\toprule",
-           r" & & & & & & & \multicolumn{3}{c|}{Preprocessing} & \multicolumn{2}{c}{Merge} & \multicolumn{2}{c}{Bitmap} \\",
+           r"(5 for LiveJournal and Orkut). Every triangle count equals the value published by SNAP."
+           + (r" vs.\ GAP: median time of GAP's \code{tc}~\cite{beamer2015} (relabel heuristic + count) over ours "
+              r"(relabel + bitmap count), both at $p=" + str(pmax) + r"$." if has_gap else "") + "}",
+           r"\label{tab:datasets}", r"\setlength{\tabcolsep}{3.2pt}" if not has_gap else r"\setlength{\tabcolsep}{2.6pt}",
+           r"\footnotesize",
+           r"\begin{tabular}{lrrrrrr|rrr|rrrr" + (r"|r}" if has_gap else "}"), r"\toprule",
+           r" & & & & & & & \multicolumn{3}{c|}{Preprocessing} & \multicolumn{2}{c}{Merge} & \multicolumn{2}{c"
+           + ("|" if has_gap else "") + "}{Bitmap}" + (r" & vs.\\" if has_gap else r" \\"),
            r"Graph & $|V|$ & $|E|$ & $d_{\max}$ & $\bar d$ & Skew & Triangles & Read & CSR & Relabel & "
-           r"$T_{\mathrm{seq}}$ & $S$ ($E$) & $T_{\mathrm{seq}}$ & $S$ ($E$) \\", r"\midrule"]
+           r"$T_{\mathrm{seq}}$ & $S$ ($E$) & $T_{\mathrm{seq}}$ & $S$ ($E$)" + (r" & GAP \\" if has_gap else r" \\"),
+           r"\midrule"]
     for ds, s, t_read, t_csr, t_or, t_id, tm, sm_, th, sh_ in rows:
         tex.append(f"{ds} & {si(s['n'])} & {si(s['m'])} & {si(s['dmax'])} & {s['davg']:.1f} & "
                    f"{s['d2_ratio']:.1f} & {int(s['triangles']):,} & {fmt_time(t_read)} & {fmt_time(t_csr)} & "
                    f"{fmt_time(t_or)} & {fmt_time(tm)} & {sm_:.2f} ({sm_ / pmax:.2f}) & {fmt_time(th)} & "
-                   f"{sh_:.2f} ({sh_ / pmax:.2f}) \\\\")
+                   f"{sh_:.2f} ({sh_ / pmax:.2f})" + (f" & {gapr(ds)}" if has_gap else "") + " \\\\")
     tex += [r"\bottomrule", r"\end{tabular}", r"\end{table*}"]
     os.makedirs(os.path.join(out, "tables"), exist_ok=True)
     with open(os.path.join(out, "tables", "datasets.tex"), "w") as f:
@@ -477,6 +489,26 @@ def schedule_figure(R, out, lines):
             lines.append(f"for predicted imbalance > 1.2 (n={len(good)}): median relative error {np.median(e2):.3f}, "
                          f"max {e2.max():.3f}")
     lines.append("")
+    # Aggregate thread busy time p * mean(busy) relative to the one-thread time of the
+    # same orientation and kernel (orient experiment): < 1 means each thread works
+    # faster than a lone thread (shared caches), > 1 means interference.
+    ori = R.load("orient")
+    if ori is not None:
+        o1 = summarize(ori[ori["threads"] == 1], ["dataset", "orient", "kernel"])[["dataset", "orient", "kernel", "median"]]
+        o1 = o1.rename(columns={"median": "t1"})
+        g = sch.groupby(["dataset", "orient", "kernel", "schedule", "chunk", "threads"], observed=True)
+        bz = g["busy_mean_s"].median().reset_index()
+        bz = bz.merge(o1, on=["dataset", "orient", "kernel"], how="left")
+        bz["inflation"] = bz["busy_mean_s"] * bz["threads"] / bz["t1"]
+        bz.to_csv(os.path.join(out, "tables", "busy_inflation.csv"), index=False)
+        lines.append(f"Aggregate busy time p*mean(busy)/T(1) at p={pmax} (degree-relabel):")
+        for ds in bz["dataset"].unique():
+            z = bz[(bz["dataset"] == ds) & (bz["orient"] == "degree-relabel")]
+            if len(z):
+                txt = "; ".join(f"{r.kernel} {r.schedule},{r.chunk}: {r.inflation:.2f}" for r in z.itertuples()
+                                if (r.schedule, r.chunk) in (("static", 0), ("dynamic", 64), ("dynamic", 4096), ("guided", 1)))
+                lines.append(f"- {ds}: {txt}")
+        lines.append("")
     per = sm.copy()
     per.to_csv(os.path.join(out, "tables", "schedule_summary.csv"), index=False)
 
@@ -556,6 +588,74 @@ def ablation_table(R, out, lines):
         os.path.join(out, "tables", "ablation.csv"), index=False)
 
 
+def gap_baseline(R, out, lines):
+    """External baseline: GAP tc (scripts/gap_baseline.sh) versus our orientation + count."""
+    gap, prep, sc = R.load("gap"), R.load("prep"), R.load("scaling")
+    if gap is None or prep is None or sc is None:
+        return {}
+    g = gap[gap["trial"] > 0].groupby(["dataset", "threads"], observed=True)["time_s"]
+    gm = g.agg(median="median", p90=p90, n="size").reset_index()
+    sm = summarize(sc, ["dataset", "kernel", "mode", "threads"])
+    pm = prep.groupby(["dataset", "phase", "orient"], observed=True)["time_s"].median()
+    res = {}
+    lines.append("## External baseline: GAP tc (median trial) vs ours (relabel + count)\n")
+    for r in gm.itertuples():
+        ds, p = r.dataset, int(r.threads)
+        t_or = pm.get((ds, "orient", "degree-relabel"), np.nan)
+        def cnt(kernel):
+            z = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel) & (sm["mode"] == "par") & (sm["threads"] == p)]
+            return float(z["median"].iloc[0]) if len(z) else float("nan")
+        tb, tm = t_or + cnt("hash"), t_or + cnt("merge")
+        res[(str(ds), p)] = (r.median, tb, tm)
+        lines.append(f"- {ds} p={p}: GAP {r.median:.5f}s (p90 {r.p90:.5f}, n={r.n}) | ours bitmap {tb:.5f}s "
+                     f"(GAP/ours {r.median / tb:.2f}) | ours merge {tm:.5f}s (GAP/ours {r.median / tm:.2f})")
+    for p in sorted(gm["threads"].unique()):
+        rb = [v[0] / v[1] for k, v in res.items() if k[1] == p and np.isfinite(v[1])]
+        rm = [v[0] / v[2] for k, v in res.items() if k[1] == p and np.isfinite(v[2])]
+        if rb:
+            lines.append(f"\np={int(p)}: GAP/ours geomean bitmap {gmean(rb):.2f} [{min(rb):.2f}, {max(rb):.2f}], "
+                         f"merge {gmean(rm):.2f} [{min(rm):.2f}, {max(rm):.2f}] over {len(rb)} graphs")
+    lines.append("")
+    return res
+
+
+def kernel_rates(R, out, lines):
+    """Time per unit of modelled work (ns per merge step / bitmap probe) and the list-read rate it implies."""
+    ori, stats = R.load("orient"), R.load("stats")
+    if ori is None or stats is None:
+        return
+    sm = summarize(ori, ["dataset", "orient", "kernel", "threads"])
+    pmax = int(sm["threads"].max())
+    st = stats.drop_duplicates(["dataset", "orient"]).set_index(["dataset", "orient"])
+    rows = []
+    for r in sm[sm["kernel"].isin(["merge", "hash"])].itertuples():
+        key = (r.dataset, r.orient)
+        if key not in st.index:
+            continue
+        w = float(st.loc[key, "merge_work" if r.kernel == "merge" else "hash_work"])
+        rows.append(dict(dataset=str(r.dataset), orient=r.orient, kernel=r.kernel, threads=int(r.threads),
+                         work=w, time=r.median, ns_per_unit=r.median / w * 1e9 * r.threads,
+                         gbs=4.0 * w / r.median / 1e9))
+    K = pd.DataFrame(rows)
+    if K.empty:
+        return
+    K.to_csv(os.path.join(out, "tables", "kernel_rates.csv"), index=False)
+    lines.append("## Kernel rates (ns per modelled step x threads; list bytes read per second)\n")
+    for (kernel, orient), z in K.groupby(["kernel", "orient"]):
+        for p in (1, pmax):
+            q = z[z["threads"] == p]
+            if len(q):
+                lines.append(f"- {kernel} {orient} p={p}: ns/unit median {q['ns_per_unit'].median():.2f} "
+                             f"[{q['ns_per_unit'].min():.2f}, {q['ns_per_unit'].max():.2f}]; "
+                             f"list read rate median {q['gbs'].median():.2f} GB/s, max {q['gbs'].max():.2f} GB/s "
+                             f"({q.loc[q['gbs'].idxmax(), 'dataset']})")
+    lines.append("")
+    big = K[(K["orient"] == "degree-relabel")].sort_values(["kernel", "dataset", "threads"])
+    for r in big.itertuples():
+        lines.append(f"  - {r.dataset} {r.kernel} p={r.threads}: {r.ns_per_unit:.2f} ns/unit, {r.gbs:.2f} GB/s")
+    lines.append("")
+
+
 def micro_summary(R, lines):
     for d in R.dirs:
         p = os.path.join(d, "micro.csv")
@@ -575,11 +675,13 @@ def main():
     R = Results(args.dirs)
     lines = [f"# Summary of {', '.join(args.dirs)}\n"]
     validation(R, lines)
-    dataset_table(R, out, lines)
+    gap = gap_baseline(R, out, lines)
+    dataset_table(R, out, lines, gap)
     scaling_figure(R, out, lines)
     hypothesis_figure(R, out, lines)
     schedule_figure(R, out, lines)
     ablation_table(R, out, lines)
+    kernel_rates(R, out, lines)
     micro_summary(R, lines)
     with open(os.path.join(out, "summary.md"), "w") as f:
         f.write("\n".join(lines) + "\n")
