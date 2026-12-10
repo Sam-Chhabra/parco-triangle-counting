@@ -85,3 +85,17 @@ bash scripts/run_suite.sh results/cluster-interactive env validate scaling
 ```
 
 Run computations only on compute nodes (job or `qsub -I`), never on the login node.
+
+## DISI cluster (SLURM)
+
+The same suite runs on the DISI department cluster (login node
+`baldo.disi.unitn.it`, UniTN network or VPN) with `scripts/cluster/tc_suite.slurm`,
+which requests the whole CPU-only node of partition `cpu`, counts the physical
+cores of the allocation and writes `results/cluster-disi-<jobid>/`:
+
+```bash
+sbatch --exclusive --export=ALL,EXPERIMENTS="env validate scaling micro",GAP=1 scripts/cluster/tc_suite.slurm
+squeue -u $USER
+```
+
+Set `GCC_MODULE=<name>` in `--export` if the compiler comes from a module.
