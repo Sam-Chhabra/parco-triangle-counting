@@ -484,46 +484,37 @@ def hypothesis_figure(R, out, lines):
     P = pd.DataFrame(pts)
     if P.empty:
         return
-    # Merge and bitmap only (the hypothesis compares these two); SNAP graphs as filled markers, the R-MAT
-    # sweep as a dashed line through hollow markers. The work-model ratios are listed in summary.md.
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.64), sharey=True)
+    # One row per SNAP graph, sorted by degree skew (printed after the name); merge and bitmap share the
+    # row, a little above and below its line, so no two points overlap. The R-MAT sweep, the gallop
+    # kernel and the work-model ratios are listed in summary.md and quoted in the text.
+    snap = P[~P["synthetic"]].drop_duplicates("dataset").sort_values("skew")
+    ypos = {str(r.dataset): -float(i) for i, r in enumerate(snap.itertuples())}
+    ylab = [f"{SHORT.get(str(r.dataset), r.dataset)} ({r.skew:.1f})" if r.skew < 10 else
+            f"{SHORT.get(str(r.dataset), r.dataset)} ({r.skew:.0f})" for r in snap.itertuples()]
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.64), sharey=True, sharex=True)
     for ax, col, title in ((axes[0], "ratio1", "(a) counting, $p=1$"),
                            (axes[1], "e2e", f"(b) orient + count, $p={int(P['pmax'].max())}$")):
-        ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=1)
-        for kernel in ("merge", "hash"):
-            r = P[(P["kernel"] == kernel) & P["synthetic"]].sort_values("skew")
-            ax.plot(r["skew"], r[col], color=KCOL[kernel], linewidth=0.7, linestyle=(0, (2.5, 1.5)),
-                    marker=KMARK[kernel], markersize=2.7, markerfacecolor="white", markeredgecolor=KCOL[kernel],
-                    markeredgewidth=0.7, zorder=2)
+        for yy in ypos.values():
+            ax.axhline(yy, color=GRID, linewidth=0.5, zorder=0)
+        ax.axvline(1.0, color=INK2, linewidth=0.7, zorder=1)
+        for kernel, dy in (("merge", 0.2), ("hash", -0.2)):
             q = P[(P["kernel"] == kernel) & ~P["synthetic"]]
-            ax.scatter(q["skew"], q[col], s=16, marker=KMARK[kernel], facecolor=KCOL[kernel],
-                       edgecolor="white", linewidth=0.4, zorder=3)
+            ax.scatter(q[col], [ypos[str(d)] + dy for d in q["dataset"]], s=13, marker=KMARK[kernel],
+                       facecolor=KCOL[kernel], edgecolor="white", linewidth=0.35, zorder=3)
         ax.set_xscale("log")
-        ax.set_yscale("log")
-        ax.set_xlim(0.75, 1500)
-        logticks(ax, "y")
-        logticks(ax, "x", subs=(1.0,))
-        ax.set_xlabel(r"degree skew $\langle d^2\rangle/\langle d\rangle^2$")
+        ax.set_xlim(0.4, 32)
+        logticks(ax, "x")
+        ax.grid(axis="y", visible=False)
+        ax.tick_params(axis="y", length=0, pad=2)
+        ax.set_xlabel("time(id) / time(relabel)")
         ax.set_title(title, loc="left")
-    axes[0].set_ylabel("time(id) / time(relabel)")
-    for name, short, off, va in (("as-Skitter", "Skitter", (-4, 0), "center"),
-                                 ("com-Youtube", "Youtube", (-4, 0), "center"),
-                                 ("web-Google", "web-Google", (-4, 0), "center"),
-                                 ("wiki-Talk", "wiki-Talk", (3, -3.5), "top")):
-        q = P[(P["dataset"] == name) & (P["kernel"] == "merge")]
-        if len(q):
-            axes[0].annotate(short, (q["skew"].iloc[0], q["ratio1"].iloc[0]), xytext=off,
-                             textcoords="offset points", ha="right", va=va, fontsize=5.6, color=INK2)
-    q = P[P["dataset"].isin(["com-LiveJournal", "com-Orkut"]) & (P["kernel"] == "hash")]
-    if len(q) == 2:
-        axes[0].annotate("LJ, Orkut", (float(np.sqrt(q["skew"].prod())), float(q["ratio1"].min())), xytext=(0, -4),
-                         textcoords="offset points", ha="center", va="top", fontsize=5.6, color=INK2)
+    axes[0].set_yticks(list(ypos.values()))
+    axes[0].set_yticklabels(ylab, fontsize=5.5)
+    axes[0].set_ylim(min(ypos.values()) - 0.6, 0.6)
     handles = [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=KCOL[k], markeredgecolor="white",
-                      markeredgewidth=0.4, markersize=4.5, label=KNAME[k]) for k in ("merge", "hash")]
-    handles.append(Line2D([0], [0], marker="o", color=INK2, linewidth=0.7, linestyle=(0, (2.5, 1.5)),
-                          markerfacecolor="white", markeredgecolor=INK2, markersize=3, label="R-MAT sweep"))
-    fig.legend(handles=handles, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.12), handletextpad=0.3,
-               columnspacing=1.6)
+                      markeredgewidth=0.4, markersize=4.2, label=KNAME[k]) for k in ("merge", "hash")]
+    axes[1].legend(handles=handles, loc="upper right", handletextpad=0.2, borderaxespad=0.2, fontsize=6.0,
+                   frameon=True, facecolor="white", edgecolor="none", framealpha=1.0)
     fig.tight_layout(w_pad=0.6)
     savefig(fig, out, "hypothesis.pdf")
     lines.append("## Hypothesis: time(id)/time(degree-relabel)\n")
