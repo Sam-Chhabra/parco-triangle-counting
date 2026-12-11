@@ -71,7 +71,7 @@ imbalance and data-dependent memory traffic.
 
 \textbf{Objectives and contributions.} (i) An exact sequential and OpenMP counter whose 3 orientations, 3 kernels,
 2 partitions and 3 synchronization policies all return SNAP's counts; (ii) a strong-scaling study; (iii) a PCAM
-(partitioning, communication, agglomeration, mapping) design~\cite{foster1995} whose decisions an exact per-task
+(partitioning, communication, agglomeration, mapping) design~\cite{foster1995}, \cite[Sec.~2.7]{pacheco2022} whose decisions an exact per-task
 work model and a schedule simulator predict; (iv) a test of one hypothesis on where the counting cost comes from
 (17 graphs); (v) a reproducible artifact.
 
@@ -205,9 +205,9 @@ with $2^{20}$ vertices, edge factor 16, $a\in\{0.25,0.35,\dots,0.65\}$, $b=c=d=(
 the skew at a fixed size.
 
 \textbf{Protocol and metrics.} Reading, CSR construction, orientation and counting are timed separately. Each configuration runs once untimed, then 10~times (5 for LiveJournal, Orkut, R-MAT and on bare metal),
-round-robin with the others so that host drift affects all alike; we report the median
+round-robin so that host drift affects all alike; we report the median
 and the 90th percentile (p90, nearest rank). $S(p)=T_{\mathrm{seq}}/T(p)$, with $T_{\mathrm{seq}}$ the median time of
-the same kernel in a sequential function without OpenMP, and $E(p)=S(p)/p$; $\lambda=\max/\mathrm{mean}$ of the
+the same kernel in a sequential function without OpenMP, and $E(p)=S(p)/p$~\cite[Sec.~2.6]{pacheco2022}; $\lambda=\max/\mathrm{mean}$ of the
 threads' busy times (from the region's start until a thread runs out of work) is the measured imbalance. Defaults: degree-relabel, vertex tasks, reduction, \code{dynamic,64},
 \code{OMP\_PROC\_BIND=close}, \code{OMP\_PLACES=cores}, \code{OMP\_DYNAMIC=false}.
 
@@ -258,7 +258,7 @@ skew 3.3 but slows only 1.8--5.1$\times$ on the four most skewed graphs. P3
 (Fig.~\ref{fig:hyp}(b)): cost included, relabelling pays off for merge on all graphs but roadNet-CA and
 HepTh (up to 20.5$\times$ on Skitter), for the bitmap only on web-Google (1.33$\times$) and wiki-Talk
 (1.16$\times$); elsewhere it makes orientation plus counting up to 2.1$\times$ slower. On R-MAT, whose permuted
-labels make the id order random, the merge ratio grows with skew from 1.0 to 2.8 and the model predicts it within
+labels make the id order random, the merge ratio grows with skew from 1.0 to 2.8, predicted within
 8\%; relabelling pays off for the bitmap only at the highest skew (1.13$\times$). GAP's \code{tc}~\cite{beamer2015} takes 1.04$\times$ the time of our relabelling plus merge at $p=4$ and 1.58$\times$
 that of relabelling plus bitmap (geometric means; bare metal, $p=8$: 1.04 and 1.39$\times$); it is 3.2--3.4$\times$ faster on roadNet-CA, where its test skips
 the relabelling that P3 finds wasteful.
@@ -273,8 +273,8 @@ the relabelling that P3 finds wasteful.
 
 \textbf{Scheduling and load balance.} Over \NSCHED{} combinations of graph, orientation, kernel and schedule the
 simulator predicts the measured imbalance with a median error of \SCHEDERR{} (\SCHEDERRHI{} when the predicted $\lambda>1.2$;
-Fig.~\ref{fig:sched}(a)), so the slowdowns in (b) are predictable from $c(u)$. Degree-relabel numbers hubs last, so
-static blocks give the last thread the heaviest tasks (1.5--3.8$\times$ slower except on roadNet-CA); guided
+Fig.~\ref{fig:sched}(a)), so the slowdowns in (b) follow from $c(u)$. Degree-relabel numbers hubs last, so
+static blocks give the last thread the heaviest tasks~\cite[Sec.~5.7]{pacheco2022} (1.5--3.8$\times$ slower except on roadNet-CA); guided
 is 5--8\% faster under degree-relabel, but under id order its large first chunks take all hubs (up to 4.1$\times$
 slower); one-vertex chunks pay a dispatch per vertex, and 4096-vertex chunks leave threads idle on small graphs
 (Facebook: 3.7$\times$). Chunks of 64--256 are a safe default: within 10\% of the best schedule in 27 of 32 cases, at worst
@@ -285,9 +285,9 @@ work (0.12\% above a million edges), so vertex tasks limit the speedup only beyo
 Youtube's hub task is 33\% of the work and caps $S$ at 3.0 (merge: 2.8); edge tasks remove the cap
 (1.44$\times$ faster, $\lambda=1.00$; Skitter: 1.29$\times$) but cost 4\% more (up to 17\%) with degree-relabel. A
 shared \code{omp atomic} counter updated after each non-empty intersection is 2.6$\times$ (merge) and 5.0$\times$ (bitmap)
-slower than the reduction (geometric means), and unpadded per-thread slots 1.2$\times$ and 1.6$\times$ (false
-sharing). Binding close, spread or not at all changes the time by at most 11\% on the VM, within its drift (9\% at
-$p=1$), and by at most 3\% on bare metal.
+slower than the reduction~\cite[Secs.~5.4, 5.8.7]{pacheco2022} (geometric means), and unpadded per-thread slots 1.2$\times$ and 1.6$\times$ (false
+sharing~\cite[Sec.~5.9]{pacheco2022}). Close, spread or no binding changes the time by at most 11\% on the VM, within its drift (9\% at
+$p=1$), and 3\% on bare metal.
 
 \section{Discussion and Limitations}\label{sec:discussion}
 \textbf{Where the bitmap helps, and where it fails.} Sequentially, with degree-relabel, the bitmap is
@@ -297,15 +297,15 @@ vertices, so setting and clearing bits costs as much as intersecting.
 
 \textbf{Bottleneck and superlinear speedup.} At $p=4$ the kernels read 2.4--6.0\,GB/s of adjacency lists (4 bytes per work-model step)
 on LiveJournal and Orkut, against triads of \BWfour{} (VM) and 51\,GB/s (bare metal): counting is bound by load
-latency, not bandwidth. A second thread per core hides part of it; in cache it gains 1.65$\times$ per core for the
+latency, not bandwidth. A second thread per core~\cite[Sec.~2.2.6]{pacheco2022} hides part of it; in cache it gains 1.65$\times$ per core for the
 merge loop, a dependency chain, and nothing for the bitmap loop, whose 1.22--1.45$\times$ comes from
 overlapping cache misses. On the VM the four threads together are busy only 0.82--0.87$\times$ as long as one on
-LiveJournal and Orkut (bitmap), which explains the superlinear speedup; on bare metal the ratio is 1.01--1.02, so the effect
-belongs to the VM's memory system, not to the method.
+LiveJournal and Orkut (bitmap), hence the superlinear speedup; on bare metal the ratio is 1.01--1.02, so the effect
+belongs to the VM's memory system, not the method.
 
 \textbf{Limitations.} The VM adds noise (p90 typically 6\% above the median, up to 2$\times$ on runs above 10\,ms) and
 shares its L3 with the host; on bare metal we got four cores of one socket, so larger
-$p$, bandwidth saturation and cross-socket memory effects remain untested. The work model counts steps, not cache
+$p$, bandwidth saturation and NUMA effects~\cite[Sec.~2.3.3]{pacheco2022} remain untested. The work model counts steps, not cache
 misses (errors up to 1.8$\times$), and we did not evaluate vectorized intersection or binning~\cite{green2018}.
 
 \section{Conclusion}
