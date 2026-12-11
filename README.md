@@ -137,7 +137,7 @@ turns them into the figures, the tables and `summary.md`.
 `results/local-4c/` holds every raw timing behind the report, measured on a
 4-vCPU KVM virtual machine (Intel Xeon, Ubuntu 24.04, GCC 13.3.0): `env.txt`
 (CPU, compiler, OpenMP environment), `unit_tests.txt`, one CSV per experiment
-(one row per timed run, with host, binding and code commit `d4d30a2`), the GAP
+(one row per timed run, with host, binding and code commit `5fd04bc`), the GAP
 baseline (`gap.csv`), the suite log, `python_check.txt` (an independent
 pure-Python count of the ten graphs below 12 million edges, all equal to SNAP's),
 and the `summary.md`, `figures/` and `tables/` that `analyze.py` writes. `report/figures` and `report/tables` are
@@ -147,7 +147,10 @@ copies of those outputs.
 job 1547419 on edu01: Intel Xeon Silver 4309Y, 4 cores with 2 hardware threads
 each, GCC 13.3.0; scaling, affinity, microbenchmarks, GAP baseline; 5 timed runs
 per configuration), with the submitted job script and `sbatch` command. It ran
-the package of commit `3e2458a`, whose sources are identical to `d4d30a2`.
+the package of commit `43471ec`, whose sources are identical to `5fd04bc`.
+The CSV files and `env.txt` record the ids these two commits had when the runs
+were made, `d4d30a2` (now `5fd04bc`) and `3e2458a` (now `43471ec`): the commit
+messages were reworded afterwards, which changed the ids but no file.
 
 Main numbers: all 8,032 timed runs on the SNAP graphs on the VM and 1,302 on
 bare metal return SNAP's triangle counts; with degree-relabel and `dynamic,64` the 4-thread

@@ -77,8 +77,7 @@ From your laptop (VPN on):
 scp -r USERNAME@hpc3-login.unitn.it:~/parco-triangle-counting/results/cluster-* parco-triangle-counting/results/
 ```
 
-Then upload the `results/cluster-*` folders (zipped) to the project, or
-regenerate figures and tables yourself:
+Then regenerate the figures and tables:
 
 ```bash
 python3 scripts/analyze.py results/cluster-<jobid-A> results/cluster-<jobid-B>

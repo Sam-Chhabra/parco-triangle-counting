@@ -1,5 +1,5 @@
 # Independent check: scripts/check_python.py (pure Python sets, no code shared with the C++),
-# run on 2026-12-11 on the same kind of VM; check_python.py is unchanged since commit d4d30a2.
+# run on 2026-12-11 on the same kind of VM; check_python.py is unchanged since commit 5fd04bc.
 # Command per graph: python3 scripts/check_python.py data/gz/<file> <SNAP count>
 data/gz/ca-HepTh.txt.gz: n=9875 m=25973 triangles=28339 (0.1 s)
   OK: equals SNAP's 28339
