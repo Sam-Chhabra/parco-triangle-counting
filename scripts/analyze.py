@@ -236,10 +236,10 @@ def dataset_table(R, out, lines, gap=None):
         return f"{v[0] / v[1]:.2f}$\\times$" if v and np.isfinite(v[1]) else "--"
 
     tex = [r"\begin{table*}[t]", r"\centering",
-           r"\caption{Datasets (symmetrized, simple) and results on the VM; skew "
-           r"$=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing on " + str(pmax) +
-           r" threads. $T_{\mathrm{seq}}$: sequential counting (no OpenMP), degree-relabel; "
-           r"$S$ ($E$): speedup (efficiency) at $p=" + str(pmax) + r"$, dynamic,64. Medians of 10 runs "
+           r"\caption{Datasets (symmetrized, simple) and VM results; skew "
+           r"$=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing: " + str(pmax) +
+           r" threads, 1 run (read) or median of 5. $T_{\mathrm{seq}}$: sequential counting; "
+           r"$S$ ($E$): speedup (efficiency) at $p=" + str(pmax) + r"$; degree-relabel, dynamic,64; medians of 10 runs "
            r"(5 for LiveJournal, Orkut). Every count equals SNAP's."
            + (r" vs.\ GAP: median time of GAP's \code{tc}~\cite{beamer2015} (relabel heuristic + count) over ours "
               r"(relabel + bitmap count), both at $p=" + str(pmax) + r"$." if has_gap else "") + "}",
@@ -476,7 +476,7 @@ def hypothesis_figure(R, out, lines):
     P = pd.DataFrame(pts)
     if P.empty:
         return
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.78), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.64), sharey=True)
     for ax, col, title in ((axes[0], "ratio1", "(a) counting, $p=1$"),
                            (axes[1], "e2e", f"(b) orient + count, $p={int(P['pmax'].max())}$")):
         for kernel in ("merge", "gallop", "hash"):
@@ -546,7 +546,7 @@ def schedule_figure(R, out, lines):
     sm = sm.merge(base, on=["dataset", "orient", "kernel"], how="left")
     sm["rel"] = sm["median"] / sm["t_dyn64"]
 
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.74), gridspec_kw=dict(width_ratios=[1, 1.15]))
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.62), gridspec_kw=dict(width_ratios=[1, 1.15]))
     ax = axes[0]
     q = m.dropna(subset=["imbalance"])
     smark = {"static": "o", "dynamic": "s", "guided": "^"}

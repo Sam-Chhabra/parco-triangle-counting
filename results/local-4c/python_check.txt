@@ -1,0 +1,23 @@
+# Independent check: scripts/check_python.py (pure Python sets, no code shared with the C++),
+# run on 2026-12-11 on the same kind of VM; check_python.py is unchanged since commit d4d30a2.
+# Command per graph: python3 scripts/check_python.py data/gz/<file> <SNAP count>
+data/gz/ca-HepTh.txt.gz: n=9875 m=25973 triangles=28339 (0.1 s)
+  OK: equals SNAP's 28339
+data/gz/ca-CondMat.txt.gz: n=23133 m=93439 triangles=173361 (0.2 s)
+  OK: equals SNAP's 173361
+data/gz/ca-AstroPh.txt.gz: n=18771 m=198050 triangles=1351441 (0.5 s)
+  OK: equals SNAP's 1351441
+data/gz/facebook_combined.txt.gz: n=4039 m=88234 triangles=1612010 (0.2 s)
+  OK: equals SNAP's 1612010
+data/gz/com-dblp.ungraph.txt.gz: n=317080 m=1049866 triangles=2224385 (2.7 s)
+  OK: equals SNAP's 2224385
+data/gz/roadNet-CA.txt.gz: n=1965206 m=2766607 triangles=120676 (10.0 s)
+  OK: equals SNAP's 120676
+data/gz/web-Google.txt.gz: n=875713 m=4322051 triangles=13391903 (13.5 s)
+  OK: equals SNAP's 13391903
+data/gz/com-youtube.ungraph.txt.gz: n=1134890 m=2987624 triangles=3056386 (11.6 s)
+  OK: equals SNAP's 3056386
+data/gz/wiki-Talk.txt.gz: n=2394385 m=4659565 triangles=9203519 (20.1 s)
+  OK: equals SNAP's 9203519
+data/gz/as-skitter.txt.gz: n=1696415 m=11095298 triangles=28769868 (34.2 s)
+  OK: equals SNAP's 28769868

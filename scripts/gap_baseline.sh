@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # External baseline: triangle counting of the GAP Benchmark Suite (Beamer et al.)
-# on the same graphs, machine, compiler and flags.
+# on the same graphs, machine and compiler, with the same optimization flags.
 #
 #   scripts/gap_baseline.sh OUTDIR [threads ...]      (default threads: nproc)
 #
 # The script clones gapbs at a pinned commit into ext/gapbs (once), compiles
-# src/tc.cc with this repository's flags and runs it on every dataset of
+# src/tc.cc with -O3 -march=native -fopenmp (and GAP's own -std=c++11) and runs it on every dataset of
 # scripts/datasets.csv. GAP reads plain edge lists (".el", no comment lines),
 # so the SNAP header lines are stripped on the fly through a named pipe.
 # GAP's "Trial Time" covers its relabelling heuristic, the optional relabel by

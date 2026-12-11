@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Download the SNAP edge lists listed in scripts/datasets.csv into data/gz/
-# and check their SHA-256. Run on a machine with internet access (on the
-# cluster: the login node).
+# and check their SHA-256. Run on a machine with internet access; for a cluster,
+# follow its rules (for the DISI cluster: run it on your laptop and copy data/gz
+# with scp, see scripts/cluster/README.md).
 #
 #   scripts/fetch_datasets.sh                 # all datasets
 #   scripts/fetch_datasets.sh ca-HepTh com-DBLP

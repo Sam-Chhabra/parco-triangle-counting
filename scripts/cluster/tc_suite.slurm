@@ -3,10 +3,11 @@
 # code on the compute node and run the suite there. The cluster's submit rules
 # require -N, -n, --cpus-per-task and a GPU count, and a job without a GPU
 # (--gres=gpu:0) may use at most 8 CPUs; on edu01 those are 4 cores with 2
-# hardware threads each. Submit from the repository root; the run in
-# results/cluster-disi-1547419 used:
+# hardware threads each. Submit from the repository root, with the datasets
+# already in data/gz/ (copied from a laptop: the cluster wiki asks that downloads
+# do not run on the login node). The run in results/cluster-disi-1547419 used:
 #
-#   sbatch --partition=edu-thesis --nodelist=edu01 --gres=gpu:0 --cpus-per-task=8 \
+#   sbatch --partition=edu-thesis --nodelist=edu01 --gres=gpu:0 --cpus-per-task=8 --mem=48G --time=06:00:00 \
 #     --export=ALL,EXPERIMENTS="env validate scaling micro affinity",GAP=1,RUNS=5,NCPUS=8,GCC_MODULE=GCC/13.3.0 \
 #     scripts/cluster/tc_suite.slurm
 #
@@ -54,6 +55,6 @@ mkdir -p "$DATA_TXT"
 trap 'rm -rf "$DATA_TXT"' EXIT
 
 bash scripts/run_suite.sh "$OUT" ${EXPERIMENTS:-env validate scaling micro}
-# Optional external baseline (GAP=1): needs ext/gapbs, cloned on the login node.
+# Optional external baseline (GAP=1): needs ext/gapbs, cloned beforehand (copy it from your laptop with data/gz).
 if [ "${GAP:-0}" = 1 ]; then bash scripts/gap_baseline.sh "$OUT" "$NCPUS"; fi
 echo "finished: $(date -Is)"

@@ -1,4 +1,12 @@
-# Running the experiments on the UniTN HPC cluster
+# Running the experiments on a cluster
+
+Two clusters are covered: the UniTN HPC cluster `hpc3` (PBS, sections 1-4) and
+the DISI department cluster (SLURM, last section). Only the DISI path has been
+run; it produced `results/cluster-disi-1547419/`. The PBS job has not been run,
+because we had no working `hpc3` login during the project, so treat sections
+1-4 as a starting point.
+
+## UniTN HPC cluster (PBS, untested)
 
 Everything below is copy-and-paste. Replace `USERNAME` with your UniTN username.
 The job builds the code on the compute node (`-march=native` must match the
@@ -93,19 +101,32 @@ The same suite runs on the DISI department cluster (login node
 The cluster's submit rules require `-N`, `-n`, `--cpus-per-task` and a GPU
 count, and allow at most 8 CPUs for a job without a GPU (`--gres=gpu:0`). The
 CPU-only partition `cpu` no longer exists, so the job runs in `edu-thesis`.
-The run in `results/cluster-disi-1547419/` (edu01, Intel Xeon Silver 4309Y,
-4 cores with 2 hardware threads each, all on NUMA node 0) was submitted with:
+The cluster wiki asks that downloads do not run on the login node and that the
+cluster is not used for storage. Download the graphs on your laptop
+(`bash scripts/fetch_datasets.sh`, about 650 MB into `data/gz/`) and copy them
+next to the repository:
 
 ```bash
-bash scripts/fetch_datasets.sh          # about 650 MB into data/gz/
-sbatch --partition=edu-thesis --nodelist=edu01 --gres=gpu:0 --cpus-per-task=8 \
+scp -r data/gz USERNAME@baldo.disi.unitn.it:~/parco-triangle-counting/data/
+```
+
+The run in `results/cluster-disi-1547419/` (edu01, Intel Xeon Silver 4309Y,
+4 cores with 2 hardware threads each, all on NUMA node 0) was submitted from
+the repository root with this command (also in its `sbatch_command.txt`):
+
+```bash
+sbatch --partition=edu-thesis --nodelist=edu01 --gres=gpu:0 --cpus-per-task=8 --mem=48G --time=06:00:00 \
   --export=ALL,EXPERIMENTS="env validate scaling micro affinity",GAP=1,RUNS=5,NCPUS=8,GCC_MODULE=GCC/13.3.0 \
   scripts/cluster/tc_suite.slurm
 squeue -u $USER
 ```
 
+`GAP=1` needs the GAP sources in `ext/gapbs`: clone them on your laptop (the
+`git clone` command is in the PBS section above) and copy `ext/gapbs` together
+with `data/gz`.
+
 `NCPUS=8` makes the suite run 1, 2, 3, 4, 6 and 8 threads: 1-4 on separate
-cores, 6 and 8 on the second hardware thread of each core
-(`OMP_PLACES=cores` gives 4 places of 2 threads). The job ran in 52 minutes.
+cores, while 6 and 8 put a second thread on two or on all four cores
+(`OMP_PLACES=cores` gives 4 places of 2 hardware threads). The job ran in 52 minutes.
 The cluster is not meant for storage: copy `results/cluster-disi-<jobid>/`
 back and delete `data/gz/` afterwards.
