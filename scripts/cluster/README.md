@@ -89,13 +89,23 @@ Run computations only on compute nodes (job or `qsub -I`), never on the login no
 ## DISI cluster (SLURM)
 
 The same suite runs on the DISI department cluster (login node
-`baldo.disi.unitn.it`, UniTN network or VPN) with `scripts/cluster/tc_suite.slurm`,
-which requests the whole CPU-only node of partition `cpu`, counts the physical
-cores of the allocation and writes `results/cluster-disi-<jobid>/`:
+`baldo.disi.unitn.it`, UniTN network or VPN) with `scripts/cluster/tc_suite.slurm`.
+The cluster's submit rules require `-N`, `-n`, `--cpus-per-task` and a GPU
+count, and allow at most 8 CPUs for a job without a GPU (`--gres=gpu:0`). The
+CPU-only partition `cpu` no longer exists, so the job runs in `edu-thesis`.
+The run in `results/cluster-disi-1547419/` (edu01, Intel Xeon Silver 4309Y,
+4 cores with 2 hardware threads each, all on NUMA node 0) was submitted with:
 
 ```bash
-sbatch --exclusive --export=ALL,EXPERIMENTS="env validate scaling micro",GAP=1 scripts/cluster/tc_suite.slurm
+bash scripts/fetch_datasets.sh          # about 650 MB into data/gz/
+sbatch --partition=edu-thesis --nodelist=edu01 --gres=gpu:0 --cpus-per-task=8 \
+  --export=ALL,EXPERIMENTS="env validate scaling micro affinity",GAP=1,RUNS=5,NCPUS=8,GCC_MODULE=GCC/13.3.0 \
+  scripts/cluster/tc_suite.slurm
 squeue -u $USER
 ```
 
-Set `GCC_MODULE=<name>` in `--export` if the compiler comes from a module.
+`NCPUS=8` makes the suite run 1, 2, 3, 4, 6 and 8 threads: 1-4 on separate
+cores, 6 and 8 on the second hardware thread of each core
+(`OMP_PLACES=cores` gives 4 places of 2 threads). The job ran in 52 minutes.
+The cluster is not meant for storage: copy `results/cluster-disi-<jobid>/`
+back and delete `data/gz/` afterwards.

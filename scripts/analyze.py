@@ -2,6 +2,7 @@
 """Regenerate every table and figure of the report from the raw CSV samples.
 
     python3 scripts/analyze.py RESULTS_DIR [RESULTS_DIR ...] [--out DIR]
+                               [--second DIR [--second-label NAME]]
 
 The CSV files written by scripts/run_suite.sh are read from every RESULTS_DIR
 and concatenated (for example two cluster jobs). Outputs, in --out (default:
@@ -9,6 +10,11 @@ the first RESULTS_DIR):
     figures/*.pdf   figures of the report
     tables/*.tex    LaTeX tables of the report
     summary.md      every number quoted in the report, with its source
+
+--second DIR adds a second platform (for example a cluster job): its strong
+scaling replaces the efficiency panels of the scaling figure, and summary.md
+gets its speedups, the gain from hardware threads, busy times and list-read
+rates (computed with the exact work counts of the first platform).
 
 Statistics: median and 90th percentile (nearest rank) of the timed runs.
 Speedup S(p) = median T_seq / median T_p, efficiency E(p) = S(p) / p, where
@@ -101,6 +107,17 @@ class Results:
             others = sorted(set(df["dataset"]) - set(known))
             df["dataset"] = pd.Categorical(df["dataset"], categories=known + others, ordered=True)
         return df
+
+
+def places_of(dirpath):
+    """(cores, hardware threads per core) of a run, from the OMP_PLACES line of its env.txt."""
+    path = os.path.join(dirpath, "env.txt")
+    if os.path.exists(path):
+        for line in open(path):
+            if "OMP_PLACES = '" in line:
+                places = line.split("'")[1]
+                return places.count("{"), places.split("}")[0].count(",") + 1
+    return None, None
 
 
 def summarize(df, keys):
@@ -219,11 +236,11 @@ def dataset_table(R, out, lines, gap=None):
         return f"{v[0] / v[1]:.2f}$\\times$" if v and np.isfinite(v[1]) else "--"
 
     tex = [r"\begin{table*}[t]", r"\centering",
-           r"\caption{Datasets (symmetrized, without self-loops and duplicates) and main results; skew "
+           r"\caption{Datasets (symmetrized, simple) and results on the VM; skew "
            r"$=\langle d^2\rangle/\langle d\rangle^2$. Preprocessing on " + str(pmax) +
            r" threads. $T_{\mathrm{seq}}$: sequential counting (no OpenMP), degree-relabel; "
            r"$S$ ($E$): speedup (efficiency) at $p=" + str(pmax) + r"$, dynamic,64. Medians of 10 runs "
-           r"(5 for LiveJournal and Orkut). Every count equals SNAP's."
+           r"(5 for LiveJournal, Orkut). Every count equals SNAP's."
            + (r" vs.\ GAP: median time of GAP's \code{tc}~\cite{beamer2015} (relabel heuristic + count) over ours "
               r"(relabel + bitmap count), both at $p=" + str(pmax) + r"$." if has_gap else "") + "}",
            r"\label{tab:datasets}", r"\setlength{\tabcolsep}{3.2pt}" if not has_gap else r"\setlength{\tabcolsep}{2.6pt}",
@@ -250,7 +267,7 @@ def dataset_table(R, out, lines, gap=None):
 # ---------------------------------------------------------------------------
 # Figure: strong scaling (speedup and efficiency) for both kernels.
 # ---------------------------------------------------------------------------
-def scaling_figure(R, out, lines, graphs=None):
+def scaling_figure(R, out, lines, graphs=None, second=None, second_label=None):
     sc = R.load("scaling")
     if sc is None:
         return
@@ -261,7 +278,7 @@ def scaling_figure(R, out, lines, graphs=None):
     if graphs is None:
         graphs = [d for d in ["ca-AstroPh", "roadNet-CA", "com-Youtube", "as-Skitter", "com-LiveJournal", "com-Orkut"]
                   if d in present][:6]
-    fig, axes = plt.subplots(1, 4, figsize=(7.16, 1.75))
+    fig, axes = plt.subplots(1, 4, figsize=(7.16, 1.62))
     lines.append("## Strong scaling (median; speedup vs sequential)\n")
     s_top, e_top = float(pmax), 1.0
     for k, kernel in enumerate(["merge", "hash"]):
@@ -278,21 +295,30 @@ def scaling_figure(R, out, lines, graphs=None):
             p = par["threads"].values
             axS.plot(p, S, marker="o", color=PAL[i], label=SHORT.get(ds, ds))
             axS.vlines(p, S90, S, color=PAL[i], linewidth=0.8)
-            axE.plot(p, S / p, marker="o", color=PAL[i])
+            if second is None:
+                axE.plot(p, S / p, marker="o", color=PAL[i])
             s_top, e_top = max(s_top, float(np.max(S))), max(e_top, float(np.max(S / p)))
         axS.plot(ps, ps, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
         axS.set_xlabel("threads $p$")
         axE.set_xlabel("threads $p$")
-        axS.set_title(f"({'ab'[k]}) speedup, {'merge' if kernel == 'merge' else 'bitmap'} kernel", loc="left")
-        axE.set_title(f"({'cd'[k]}) efficiency, {'merge' if kernel == 'merge' else 'bitmap'} kernel", loc="left")
-        axE.axhline(1.0, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
+        kname = "merge" if kernel == "merge" else "bitmap"
+        axS.set_title(f"({'ab'[k]}) speedup, {kname}" + (f", {R.label}" if second is not None else " kernel"), loc="left")
+        axE.set_title(f"({'cd'[k]}) efficiency, {kname} kernel", loc="left")
+        if second is None:
+            axE.axhline(1.0, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
         for ax in (axS, axE):
             ax.set_xticks(ps if len(ps) <= 6 else [x for x in ps if x in (1, 2, 4, 8, 16, 32, 48, 64, 96, 128)])
-    for k in range(2):
-        axes[k].set_ylim(0, s_top * 1.08)
-        axes[k + 2].set_ylim(0, max(1.25, e_top * 1.06))
+    if second is not None:
+        s_top = max(s_top, second_scaling_panels(second, second_label, axes[2:], graphs))
+        for k in range(4):
+            axes[k].set_ylim(0, s_top * 1.08)
+        axes[2].set_ylabel("$T_{seq}/T_p$")
+    else:
+        for k in range(2):
+            axes[k].set_ylim(0, s_top * 1.08)
+            axes[k + 2].set_ylim(0, max(1.25, e_top * 1.06))
+        axes[2].set_ylabel("$S(p)/p$")
     axes[0].set_ylabel("$T_{seq}/T_p$")
-    axes[2].set_ylabel("$S(p)/p$")
     handles = [Line2D([0], [0], color=PAL[i], marker="o", label=SHORT.get(g, g)) for i, g in enumerate(graphs)]
     handles.append(Line2D([0], [0], color=INK2, linestyle=(0, (3, 2)), linewidth=0.8, label="ideal"))
     fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, 1.10))
@@ -311,6 +337,95 @@ def scaling_figure(R, out, lines, graphs=None):
             t1 = par[par["threads"] == 1]["median"]
             ovh = float(t1.iloc[0]) / tseq if len(t1) else float("nan")
             lines.append(f"- {ds} {kernel}: Tseq={tseq:.5f}s, T1/Tseq={ovh:.3f}; {txt}")
+    lines.append("")
+
+
+def second_scaling_panels(R2, label, axes, graphs):
+    """Speedup of a second platform, both kernels; threads beyond the core count are shaded."""
+    sm = summarize(R2.load("scaling"), ["dataset", "kernel", "mode", "threads"])
+    ps = sorted(sm.loc[sm["mode"] == "par", "threads"].unique())
+    cores, tpc = places_of(R2.dirs[0])
+    cores = cores or max(ps)
+    top = float(cores)
+    for k, kernel in enumerate(["merge", "hash"]):
+        ax = axes[k]
+        if max(ps) > cores:
+            ax.axvspan(cores, max(ps), color=GRID, alpha=0.6, linewidth=0, zorder=0)
+            ax.text(max(ps), 0.25, f"{tpc} threads/core", ha="right", va="bottom", color=INK2, fontsize=6)
+        for i, ds in enumerate(graphs):
+            sub = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel)]
+            seq = sub[sub["mode"] == "seq"]["median"]
+            if seq.empty:
+                continue
+            tseq = float(seq.iloc[0])
+            par = sub[sub["mode"] == "par"].sort_values("threads")
+            S, S90, p = tseq / par["median"].values, tseq / par["p90"].values, par["threads"].values
+            ax.plot(p, S, marker="o", color=PAL[i])
+            ax.vlines(p, S90, S, color=PAL[i], linewidth=0.8)
+            top = max(top, float(np.max(S)))
+        ax.plot([1, cores], [1, cores], color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
+        ax.set_xlabel("threads $p$")
+        ax.set_xticks(ps if len(ps) <= 6 else [x for x in ps if x in (1, 2, 4, 8, 16, 32, 48, 64, 96, 128)])
+        ax.set_title(f"({'cd'[k]}) speedup, {'merge' if kernel == 'merge' else 'bitmap'}, {label}", loc="left")
+    return top
+
+
+def second_platform(R, R2, label, lines):
+    """Numbers quoted for the second platform: speedup, hardware-thread gain, busy time, list-read rate."""
+    sc = R2.load("scaling")
+    if sc is None:
+        return
+    sm = summarize(sc, ["dataset", "kernel", "mode", "threads"])
+    pmax = int(sm["threads"].max())
+    cores, tpc = places_of(R2.dirs[0])
+    cores = cores or pmax
+    busy = sc[sc["mode"] == "par"].groupby(["dataset", "kernel", "threads"], observed=True)["busy_mean_s"].median()
+    rows = []
+    for ds in [d for d in R2.order if d in set(sm["dataset"])]:
+        for kernel in ("merge", "hash"):
+            sub = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel)]
+            seq = sub[sub["mode"] == "seq"]["median"]
+            par = sub[sub["mode"] == "par"].set_index("threads")
+            if seq.empty or 1 not in par.index or cores not in par.index:
+                continue
+            tseq, t1 = float(seq.iloc[0]), float(par.loc[1, "median"])
+            rows.append(dict(dataset=str(ds), kernel=kernel, tseq=tseq,
+                             s_c=tseq / par.loc[cores, "median"], s_c90=tseq / par.loc[cores, "p90"],
+                             s_m=tseq / par.loc[pmax, "median"], s_m90=tseq / par.loc[pmax, "p90"],
+                             smt=par.loc[cores, "median"] / par.loc[pmax, "median"],
+                             infl_c=float(busy[(ds, kernel, cores)]) * cores / t1,
+                             infl_m=float(busy[(ds, kernel, pmax)]) * pmax / t1,
+                             noise=float((par["p90"] / par["median"]).median())))
+    T = pd.DataFrame(rows)
+    if T.empty:
+        return
+    lines.append(f"## Second platform: {label} ({', '.join(R2.dirs)}): {cores} cores x {tpc} hardware threads\n")
+    for r in T.itertuples():
+        lines.append(f"- {r.dataset} {r.kernel}: Tseq={r.tseq:.5f}s; S({cores})={r.s_c:.2f} (p90 {r.s_c90:.2f}) "
+                     f"E={r.s_c / cores:.2f}; S({pmax})={r.s_m:.2f} (p90 {r.s_m90:.2f}); "
+                     f"T({cores})/T({pmax})={r.smt:.2f}; p*mean(busy)/T(1): p={cores} {r.infl_c:.3f}, "
+                     f"p={pmax} {r.infl_m:.3f}")
+    big = T[(T["tseq"] > 0.02) & (T["dataset"] != "roadNet-CA")]
+    lines.append(f"\nTseq > 20 ms except roadNet-CA ({big['dataset'].nunique()} graphs, both kernels): "
+                 f"S({cores}) {big['s_c'].min():.2f}-{big['s_c'].max():.2f}, p90 >= {big['s_c90'].min():.2f}, "
+                 f"E({cores}) {big['s_c'].min() / cores:.2f}-{big['s_c'].max() / cores:.2f}; "
+                 f"S({pmax}) {big['s_m'].min():.2f}-{big['s_m'].max():.2f}")
+    for kernel in ("merge", "hash"):
+        z = T[(T["tseq"] > 0.02) & (T["kernel"] == kernel)]
+        lines.append(f"T({cores})/T({pmax}), {kernel}, Tseq > 20 ms: {z['smt'].min():.2f}-{z['smt'].max():.2f}")
+    lo = T[T["dataset"].isin(["com-LiveJournal", "com-Orkut"])]
+    lines.append(f"LiveJournal and Orkut: S({cores}) {lo['s_c'].min():.2f}-{lo['s_c'].max():.2f}; "
+                 f"p*mean(busy)/T(1) at p={cores}: {lo['infl_c'].min():.3f}-{lo['infl_c'].max():.3f}")
+    lines.append(f"p90/median of the parallel runs: median over configurations {T['noise'].median():.3f}")
+    stats = R.load("stats")
+    if stats is not None:
+        st = stats.drop_duplicates(["dataset", "orient"]).set_index(["dataset", "orient"])
+        for ds in ("com-LiveJournal", "com-Orkut"):
+            for kernel in ("merge", "hash"):
+                z = sm[(sm["dataset"] == ds) & (sm["kernel"] == kernel) & (sm["mode"] == "par") & (sm["threads"] == cores)]
+                if (ds, "degree-relabel") in st.index and len(z):
+                    w = float(st.loc[(ds, "degree-relabel"), "merge_work" if kernel == "merge" else "hash_work"])
+                    lines.append(f"- {ds} {kernel} p={cores}: list read rate {4.0 * w / float(z['median'].iloc[0]) / 1e9:.2f} GB/s")
     lines.append("")
 
 
@@ -361,7 +476,7 @@ def hypothesis_figure(R, out, lines):
     P = pd.DataFrame(pts)
     if P.empty:
         return
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.9), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.78), sharey=True)
     for ax, col, title in ((axes[0], "ratio1", "(a) counting, $p=1$"),
                            (axes[1], "e2e", f"(b) orient + count, $p={int(P['pmax'].max())}$")):
         for kernel in ("merge", "gallop", "hash"):
@@ -388,8 +503,8 @@ def hypothesis_figure(R, out, lines):
                                      ("wiki-Talk", "wiki-Talk", "merge", (3, 2)),
                                      ("com-Youtube", "Youtube", "merge", (3, 2)),
                                      ("roadNet-CA", "roadNet", "merge", (-4, -9)),
-                                     ("com-Orkut", "Orkut", "hash", (-10, -9)),
-                                     ("com-LiveJournal", "LJ", "hash", (2, -8))):
+                                     ("com-Orkut", "Orkut", "hash", (-13, -9)),
+                                     ("com-LiveJournal", "LJ", "hash", (4, -8))):
         q = P[(P["dataset"] == name) & (P["kernel"] == kernel)]
         if len(q):
             axes[0].annotate(short, (q["skew"].iloc[0], q["ratio1"].iloc[0]), xytext=off,
@@ -431,7 +546,7 @@ def schedule_figure(R, out, lines):
     sm = sm.merge(base, on=["dataset", "orient", "kernel"], how="left")
     sm["rel"] = sm["median"] / sm["t_dyn64"]
 
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.85), gridspec_kw=dict(width_ratios=[1, 1.15]))
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.74), gridspec_kw=dict(width_ratios=[1, 1.15]))
     ax = axes[0]
     q = m.dropna(subset=["imbalance"])
     smark = {"static": "o", "dynamic": "s", "guided": "^"}
@@ -688,16 +803,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dirs", nargs="+")
     ap.add_argument("--out")
+    ap.add_argument("--second", metavar="DIR", help="results of a second platform (see above)")
+    ap.add_argument("--label", default="VM", help="name of the first platform in the figure")
+    ap.add_argument("--second-label", default="bare metal", help="name of the second platform")
     args = ap.parse_args()
     out = args.out or args.dirs[0]
     os.makedirs(os.path.join(out, "tables"), exist_ok=True)
     style()
     R = Results(args.dirs)
+    R.label = args.label
+    R2 = Results([args.second]) if args.second else None
     lines = [f"# Summary of {', '.join(args.dirs)}\n"]
     validation(R, lines)
     gap = gap_baseline(R, out, lines)
     dataset_table(R, out, lines, gap)
-    scaling_figure(R, out, lines)
+    scaling_figure(R, out, lines, second=R2, second_label=args.second_label)
+    if R2 is not None:
+        second_platform(R, R2, args.second_label, lines)
     hypothesis_figure(R, out, lines)
     schedule_figure(R, out, lines)
     ablation_table(R, out, lines)

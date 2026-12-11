@@ -1,0 +1,72 @@
+job 1547419 on edu01, SLURM_CPUS_PER_TASK=8
+g++ (GCC) 13.3.0
+allowed CPUs: 0-3,16-19 -> 8 physical cores
+mkdir -p bin
+g++ -O3 -march=native -std=c++17 -fopenmp -Wall -Wextra -DNDEBUG -DTC_COMMIT=\"3e2458ae245a\" -DTC_FLAGS="\"-O3 -march=native -std=c++17 -fopenmp -Wall -Wextra -DNDEBUG\"" -o bin/tc src/main.cpp src/graph.cpp src/count.cpp src/model.cpp
+g++ -O3 -march=native -std=c++17 -fopenmp -Wall -Wextra -DNDEBUG -Isrc -o bin/test_tc tests/test_tc.cpp src/graph.cpp src/count.cpp src/model.cpp
+g++ -O3 -march=native -std=c++17 -fopenmp -Wall -Wextra -DNDEBUG -o bin/microbench src/microbench.cpp
+[23:07:31] experiment env (threads:  1 2 3 4 6 8; PMAX=8; runs=5)
+[23:07:31] experiment validate (threads:  1 2 3 4 6 8; PMAX=8; runs=5)
+66310 checks, 0 failures
+[23:07:40]   ca-HepTh: count matches reference counter and SNAP (28339)
+[23:07:40]   ca-CondMat: count matches reference counter and SNAP (173361)
+[23:07:41]   ca-AstroPh: count matches reference counter and SNAP (1351441)
+[23:07:41]   ego-Facebook: count matches reference counter and SNAP (1612010)
+[23:07:42]   com-DBLP: count matches reference counter and SNAP (2224385)
+[23:07:43]   roadNet-CA: count matches reference counter and SNAP (120676)
+[23:07:49]   web-Google: count matches reference counter and SNAP (13391903)
+[23:07:56]   com-Youtube: count matches reference counter and SNAP (3056386)
+[23:08:16]   wiki-Talk: count matches reference counter and SNAP (9203519)
+[23:08:51]   as-Skitter: count matches reference counter and SNAP (28769868)
+[23:09:55]   com-LiveJournal: count matches reference counter and SNAP (177820130)
+[23:19:13]   com-Orkut: count matches reference counter and SNAP (627584181)
+[23:19:13] experiment scaling (threads:  1 2 3 4 6 8; PMAX=8; runs=5)
+[23:19:13]   ca-HepTh done
+[23:19:13]   ca-CondMat done
+[23:19:14]   ca-AstroPh done
+[23:19:14]   ego-Facebook done
+[23:19:15]   com-DBLP done
+[23:19:17]   roadNet-CA done
+[23:19:22]   web-Google done
+[23:19:28]   com-Youtube done
+[23:19:40]   wiki-Talk done
+[23:20:07]   as-Skitter done
+[23:23:17]   com-LiveJournal done
+[23:49:35]   com-Orkut done
+[23:49:35] experiment micro (threads:  1 2 3 4 6 8; PMAX=8; runs=5)
+kind,threads,value,unit
+triad_bandwidth,1,16.293,GB/s
+triad_bandwidth,2,30.527,GB/s
+triad_bandwidth,3,41.435,GB/s
+triad_bandwidth,4,50.592,GB/s
+triad_bandwidth,6,45.849,GB/s
+triad_bandwidth,8,56.015,GB/s
+merge_ns_per_iter,1,1.4230,ns
+merge_ns_per_iter,2,1.4278,ns
+merge_ns_per_iter,3,1.4301,ns
+merge_ns_per_iter,4,1.4307,ns
+merge_ns_per_iter,6,1.7186,ns
+merge_ns_per_iter,8,1.7309,ns
+bitmap_ns_per_probe,1,0.4752,ns
+bitmap_ns_per_probe,2,0.4783,ns
+bitmap_ns_per_probe,3,0.4745,ns
+bitmap_ns_per_probe,4,0.4766,ns
+bitmap_ns_per_probe,6,0.9454,ns
+bitmap_ns_per_probe,8,0.9589,ns
+[23:49:42] experiment affinity (threads:  1 2 3 4 6 8; PMAX=8; runs=5)
+[23:50:39]   as-Skitter done
+[23:57:16]   com-LiveJournal done
+[23:57:16] all done -> /home/samrathsingh.chhabra/parco-triangle-counting/results/cluster-disi-1547419
+[23:57:25] GAP ca-HepTh p=8: Graph has 68746 nodes and 25973 undirected edges for degree: 0; median trial 0.00022 s
+[23:57:25] GAP ca-CondMat p=8: Graph has 108300 nodes and 93439 undirected edges for degree: 0; median trial 0.00102 s
+[23:57:25] GAP ca-AstroPh p=8: Graph has 133280 nodes and 198050 undirected edges for degree: 1; median trial 0.00501 s
+[23:57:25] GAP ego-Facebook p=8: Graph has 4039 nodes and 88234 undirected edges for degree: 21; median trial 0.00320 s
+[23:57:25] GAP com-DBLP p=8: Graph has 425957 nodes and 1049866 undirected edges for degree: 2; median trial 0.00828 s
+[23:57:26] GAP roadNet-CA p=8: Graph has 1971281 nodes and 2766607 undirected edges for degree: 1; median trial 0.00740 s
+[23:57:28] GAP web-Google p=8: Graph has 916428 nodes and 4322051 undirected edges for degree: 4; median trial 0.16219 s
+[23:57:29] GAP com-Youtube p=8: Graph has 1157828 nodes and 2987624 undirected edges for degree: 2; median trial 0.06575 s
+[23:57:30] GAP wiki-Talk p=8: Graph has 2394385 nodes and 4659565 undirected edges for degree: 1; median trial 0.11343 s
+[23:57:33] GAP as-Skitter p=8: Graph has 1696415 nodes and 11095298 undirected edges for degree: 6; median trial 0.22877 s
+[23:57:44] GAP com-LiveJournal p=8: Graph has 4036538 nodes and 34681189 undirected edges for degree: 8; median trial 1.07336 s
+[23:59:00] GAP com-Orkut p=8: Graph has 3072627 nodes and 117185083 undirected edges for degree: 38; median trial 10.13932 s
+finished: 2026-12-10T23:59:00+01:00

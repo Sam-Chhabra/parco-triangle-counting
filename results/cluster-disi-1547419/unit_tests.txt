@@ -1,0 +1,83 @@
+triangle counting tests (omp_get_max_threads=8)
+ok    empty input                        n=0     m=0      triangles=0
+ok    only comments                      n=0     m=0      triangles=0
+ok    single edge                        n=2     m=1      triangles=0
+ok    path P4                            n=4     m=3      triangles=0
+ok    triangle (clean)                   n=3     m=3      triangles=1
+ok    triangle (dirty input)             n=3     m=3      triangles=1
+ok    triangle (sparse ids)              n=3     m=3      triangles=1
+ok    triangle (ids near 2^32)           n=3     m=3      triangles=1
+ok    K3                                 n=3     m=3      triangles=1
+ok    K4                                 n=4     m=6      triangles=4
+ok    K5                                 n=5     m=10     triangles=10
+ok    K6                                 n=6     m=15     triangles=20
+ok    K7                                 n=7     m=21     triangles=35
+ok    K8                                 n=8     m=28     triangles=56
+ok    K9                                 n=9     m=36     triangles=84
+ok    K10                                n=10    m=45     triangles=120
+ok    K11                                n=11    m=55     triangles=165
+ok    K12                                n=12    m=66     triangles=220
+ok    K40                                n=40    m=780    triangles=9880
+ok    wheel W4                           n=5     m=8      triangles=4
+ok    wheel W5                           n=6     m=10     triangles=5
+ok    wheel W6                           n=7     m=12     triangles=6
+ok    wheel W7                           n=8     m=14     triangles=7
+ok    wheel W8                           n=9     m=16     triangles=8
+ok    wheel W9                           n=10    m=18     triangles=9
+ok    cycle C4                           n=4     m=4      triangles=0
+ok    cycle C5                           n=5     m=5      triangles=0
+ok    cycle C6                           n=6     m=6      triangles=0
+ok    cycle C7                           n=7     m=7      triangles=0
+ok    cycle C8                           n=8     m=8      triangles=0
+ok    cycle C9                           n=9     m=9      triangles=0
+ok    cycle C3                           n=3     m=3      triangles=1
+ok    K3,4 (bipartite)                   n=7     m=12     triangles=0
+ok    K10,10 (bipartite)                 n=20    m=100    triangles=0
+ok    star S20                           n=21    m=20     triangles=0
+ok    Petersen graph                     n=10    m=15     triangles=0
+ok    friendship F3 (three triangles)    n=7     m=9      triangles=3
+ok    two K4 joined by a path            n=10    m=15     triangles=8
+ok    Lab 3 example graph                n=6     m=10     triangles=6
+ok    G(10,0.02) seed 1                  n=3     m=1      triangles=0
+ok    G(10,0.02) seed 2                  n=1     m=0      triangles=0
+ok    G(10,0.10) seed 3                  n=8     m=5      triangles=0
+ok    G(10,0.10) seed 4                  n=5     m=5      triangles=0
+ok    G(10,0.30) seed 5                  n=10    m=21     triangles=9
+ok    G(10,0.30) seed 6                  n=9     m=11     triangles=1
+ok    G(10,0.70) seed 7                  n=10    m=35     triangles=59
+ok    G(10,0.70) seed 8                  n=10    m=33     triangles=50
+ok    G(40,0.02) seed 9                  n=25    m=19     triangles=1
+ok    G(40,0.02) seed 10                 n=27    m=14     triangles=0
+ok    G(40,0.10) seed 11                 n=38    m=76     triangles=10
+ok    G(40,0.10) seed 12                 n=40    m=70     triangles=5
+ok    G(40,0.30) seed 13                 n=40    m=212    triangles=176
+ok    G(40,0.30) seed 14                 n=40    m=233    triangles=282
+ok    G(40,0.70) seed 15                 n=40    m=552    triangles=3534
+ok    G(40,0.70) seed 16                 n=40    m=557    triangles=3603
+ok    G(120,0.02) seed 17                n=109   m=134    triangles=1
+ok    G(120,0.02) seed 18                n=112   m=146    triangles=1
+ok    G(120,0.10) seed 19                n=120   m=726    triangles=303
+ok    G(120,0.10) seed 20                n=120   m=686    triangles=248
+ok    G(120,0.30) seed 21                n=120   m=2098   triangles=7054
+ok    G(120,0.30) seed 22                n=120   m=2135   triangles=7482
+ok    G(120,0.70) seed 23                n=120   m=5011   triangles=97256
+ok    G(120,0.70) seed 24                n=120   m=5036   triangles=98685
+ok    G(300,0.02) seed 25                n=299   m=951    triangles=53
+ok    G(300,0.02) seed 26                n=299   m=934    triangles=53
+ok    G(300,0.10) seed 27                n=300   m=4351   triangles=4056
+ok    G(300,0.10) seed 28                n=300   m=4502   triangles=4456
+ok    G(300,0.30) seed 29                n=300   m=13474  triangles=121160
+ok    G(300,0.30) seed 30                n=300   m=13340  triangles=117083
+ok    G(300,0.70) seed 31                n=300   m=31309  triangles=1515489
+ok    G(300,0.70) seed 32                n=300   m=31258  triangles=1507976
+ok    R-MAT scale 6 a=0.25               n=64    m=452    triangles=473
+ok    R-MAT scale 6 a=0.45               n=64    m=366    triangles=522
+ok    R-MAT scale 6 a=0.60               n=62    m=249    triangles=329
+ok    R-MAT scale 8 a=0.25               n=256   m=1977   triangles=616
+ok    R-MAT scale 8 a=0.45               n=254   m=1772   triangles=1675
+ok    R-MAT scale 8 a=0.60               n=227   m=1278   triangles=2533
+ok    R-MAT scale 10 a=0.25              n=1024  m=8126   triangles=686
+ok    R-MAT scale 10 a=0.45              n=1011  m=7758   triangles=4917
+ok    R-MAT scale 10 a=0.60              n=865   m=5967   triangles=14929
+
+66310 checks, 0 failures

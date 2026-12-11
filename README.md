@@ -65,6 +65,13 @@ DATA_GZ=data/gz bash scripts/run_suite.sh results/<machine>   # all experiments
 python3 scripts/analyze.py results/<machine>               # figures + tables
 ```
 
+The report's figures come from both platforms:
+`python3 scripts/analyze.py results/local-4c --second results/cluster-disi-1547419`
+(the bare-metal run replaces the efficiency panels of the scaling figure and
+adds its numbers to `results/local-4c/summary.md`);
+`python3 scripts/analyze.py results/cluster-disi-1547419` writes that run's own
+summary (validation, GAP, binding, microbenchmarks).
+
 External baseline: `scripts/gap_baseline.sh OUTDIR [threads ...]` clones the
 [GAP Benchmark Suite](https://github.com/sbeamer/gapbs) at a pinned commit
 (`941462c7c42e`), compiles its `tc` with the same flags, runs it on every
@@ -82,11 +89,19 @@ baseline (`gap.csv`), the suite log, and the `summary.md`, `figures/` and
 `tables/` that `analyze.py` writes. `report/figures` and `report/tables` are
 copies of those outputs.
 
-Main numbers: all 8,032 timed runs return SNAP's triangle counts; with
-degree-relabel and `dynamic,64` the 4-thread speedup is 3.3-5.0 on every graph
-above a million edges except roadNet-CA (2.7-2.9); the bitmap kernel is
-1.2-5.8x faster than merge on 10 of 12 graphs; including orientation it is 1.6x
-faster than GAP's `tc` (geometric mean over the 12 graphs).
+`results/cluster-disi-1547419/` holds the bare-metal run (DISI cluster, SLURM
+job 1547419 on edu01: Intel Xeon Silver 4309Y, 4 cores with 2 hardware threads
+each, GCC 13.3.0; scaling, affinity, microbenchmarks, GAP baseline; 5 timed runs
+per configuration), with the submitted job script and `sbatch` command. It ran
+the package of commit `3e2458a`, whose sources are identical to `d4d30a2`.
+
+Main numbers: all 8,032 timed runs on the VM and 1,302 on bare metal return
+SNAP's triangle counts; with degree-relabel and `dynamic,64` the 4-thread
+speedup is 3.3-5.0 on every graph above a million edges except roadNet-CA
+(2.7-2.9) on the VM and 3.76-3.96 on bare metal, where a second hardware thread
+per core reaches up to 6.3; the bitmap kernel is 1.2-5.8x faster than merge on
+10 of 12 graphs; including orientation it is 1.6x (VM) and 1.4x (bare metal,
+8 threads) faster than GAP's `tc` (geometric mean over the 12 graphs).
 
 ## Cluster
 
@@ -96,6 +111,9 @@ On the UniTN cluster (PBS), from the repository root on the login node:
 bash scripts/fetch_datasets.sh
 qsub scripts/cluster/tc_suite.pbs       # see scripts/cluster/README.md
 ```
+
+On the DISI cluster (SLURM), `scripts/cluster/tc_suite.slurm`; the exact
+`sbatch` command and the cluster's limits are in `scripts/cluster/README.md`.
 
 ## Datasets
 
@@ -109,7 +127,7 @@ one undirected edge); self-loops and duplicates are removed.
 ```
 src/            C++ sources (tc driver, graph, kernels, model, microbenchmark)
 tests/          unit tests and tiny graphs with known counts
-scripts/        dataset download, experiment suite, analysis, PBS job
+scripts/        dataset download, experiment suite, analysis, PBS and SLURM jobs
 results/<host>/ raw CSV samples, environment description, figures, tables
 report/         LaTeX source and PDF of the report
 ```

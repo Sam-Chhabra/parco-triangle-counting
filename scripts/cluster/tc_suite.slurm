@@ -1,23 +1,27 @@
 #!/bin/bash
 # SLURM job for the DISI cluster (login node baldo.disi.unitn.it): build the
-# code on the compute node and run the suite there. Submit from the repository
-# root, for example:
+# code on the compute node and run the suite there. The cluster's submit rules
+# require -N, -n, --cpus-per-task and a GPU count, and a job without a GPU
+# (--gres=gpu:0) may use at most 8 CPUs; on edu01 those are 4 cores with 2
+# hardware threads each. Submit from the repository root; the run in
+# results/cluster-disi-1547419 used:
 #
-#   sbatch --export=ALL,EXPERIMENTS="env validate scaling micro",GAP=1 scripts/cluster/tc_suite.slurm
+#   sbatch --partition=edu-thesis --nodelist=edu01 --gres=gpu:0 --cpus-per-task=8 \
+#     --export=ALL,EXPERIMENTS="env validate scaling micro affinity",GAP=1,RUNS=5,NCPUS=8,GCC_MODULE=GCC/13.3.0 \
+#     scripts/cluster/tc_suite.slurm
 #
+# NCPUS is the largest thread count (thread counts 1, 2, 3, 4, 6, 8, ... up to
+# NCPUS); without it the job uses one thread per physical core it was given.
 # Results go to results/cluster-disi-<jobid>/ (raw CSV + env.txt + job.log).
-# The suite uses one thread per physical core of the allocation
-# (thread counts 1, 2, 3, 4, 6, 8, 12, ... up to that number).
 #SBATCH --job-name=tc_suite
-#SBATCH --partition=cpu
+#SBATCH --partition=edu-thesis
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=40
+#SBATCH --cpus-per-task=8
+#SBATCH --gres=gpu:0
 #SBATCH --mem=48G
 #SBATCH --time=06:00:00
 #SBATCH --output=tc_suite-%j.out
-# For clean timings the job should not share the node; add --exclusive on the
-# sbatch command line when the node is otherwise idle.
 
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/../..}"
@@ -39,7 +43,7 @@ allowed="$(awk '/Cpus_allowed_list/ {print $2}' /proc/self/status)"
 CORES="$(lscpu -p=CPU,Core,Socket | grep -v '^#' | awk -F, -v list=" $(expand "$allowed" | tr '\n' ' ')" \
   'index(list, " " $1 " ") {print $3 ":" $2}' | sort -u | wc -l)"
 export NCPUS="${NCPUS:-$CORES}"
-echo "allowed CPUs: $allowed -> $NCPUS physical cores"
+echo "allowed CPUs: $allowed -> $CORES physical cores; largest thread count NCPUS=$NCPUS"
 
 make clean >/dev/null
 make -j"$NCPUS" all

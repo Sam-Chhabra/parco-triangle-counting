@@ -76,6 +76,43 @@ p=4: GAP/ours geomean bitmap 1.58 [0.29, 2.86], merge 1.04 [0.31, 2.11] over 12 
 - com-Orkut merge: Tseq=72.26340s, T1/Tseq=0.930; p=1: S=1.08 (p90 0.94) E=1.08, p=2: S=2.14 (p90 1.90) E=1.07, p=3: S=3.08 (p90 2.99) E=1.03, p=4: S=4.32 (p90 4.00) E=1.08
 - com-Orkut hash: Tseq=30.69973s, T1/Tseq=1.053; p=1: S=0.95 (p90 0.86) E=0.95, p=2: S=2.05 (p90 1.99) E=1.03, p=3: S=3.37 (p90 3.11) E=1.12, p=4: S=4.60 (p90 4.21) E=1.15
 
+## Second platform: bare metal (results/cluster-disi-1547419): 4 cores x 2 hardware threads
+
+- ca-HepTh merge: Tseq=0.00043s; S(4)=3.35 (p90 3.22) E=0.84; S(8)=3.32 (p90 1.24); T(4)/T(8)=0.99; p*mean(busy)/T(1): p=4 1.115, p=8 2.211
+- ca-HepTh hash: Tseq=0.00046s; S(4)=3.50 (p90 3.39) E=0.88; S(8)=3.48 (p90 3.28); T(4)/T(8)=1.00; p*mean(busy)/T(1): p=4 1.077, p=8 2.123
+- ca-CondMat merge: Tseq=0.00246s; S(4)=3.92 (p90 3.90) E=0.98; S(8)=3.76 (p90 3.74); T(4)/T(8)=0.96; p*mean(busy)/T(1): p=4 0.988, p=8 2.055
+- ca-CondMat hash: Tseq=0.00200s; S(4)=4.03 (p90 3.98) E=1.01; S(8)=5.20 (p90 2.15); T(4)/T(8)=1.29; p*mean(busy)/T(1): p=4 0.956, p=8 1.475
+- ca-AstroPh merge: Tseq=0.01606s; S(4)=3.89 (p90 3.88) E=0.97; S(8)=6.06 (p90 5.61); T(4)/T(8)=1.56; p*mean(busy)/T(1): p=4 1.044, p=8 1.338
+- ca-AstroPh hash: Tseq=0.00595s; S(4)=4.40 (p90 4.37) E=1.10; S(8)=4.62 (p90 4.61); T(4)/T(8)=1.05; p*mean(busy)/T(1): p=4 1.070, p=8 2.026
+- ego-Facebook merge: Tseq=0.01062s; S(4)=3.82 (p90 3.81) E=0.95; S(8)=4.98 (p90 1.80); T(4)/T(8)=1.31; p*mean(busy)/T(1): p=4 1.047, p=8 1.485
+- ego-Facebook hash: Tseq=0.00297s; S(4)=4.51 (p90 4.49) E=1.13; S(8)=4.85 (p90 3.62); T(4)/T(8)=1.08; p*mean(busy)/T(1): p=4 0.881, p=8 1.512
+- com-DBLP merge: Tseq=0.02258s; S(4)=3.76 (p90 3.75) E=0.94; S(8)=5.43 (p90 5.40); T(4)/T(8)=1.45; p*mean(busy)/T(1): p=4 1.052, p=8 1.401
+- com-DBLP hash: Tseq=0.02034s; S(4)=3.82 (p90 3.79) E=0.96; S(8)=4.93 (p90 4.91); T(4)/T(8)=1.29; p*mean(busy)/T(1): p=4 1.069, p=8 1.628
+- roadNet-CA merge: Tseq=0.02211s; S(4)=3.08 (p90 3.07) E=0.77; S(8)=4.84 (p90 4.63); T(4)/T(8)=1.57; p*mean(busy)/T(1): p=4 1.319, p=8 1.681
+- roadNet-CA hash: Tseq=0.02808s; S(4)=3.09 (p90 3.08) E=0.77; S(8)=4.34 (p90 4.30); T(4)/T(8)=1.40; p*mean(busy)/T(1): p=4 1.275, p=8 1.816
+- web-Google merge: Tseq=0.10833s; S(4)=3.84 (p90 3.80) E=0.96; S(8)=5.68 (p90 5.67); T(4)/T(8)=1.48; p*mean(busy)/T(1): p=4 1.030, p=8 1.394
+- web-Google hash: Tseq=0.08884s; S(4)=3.85 (p90 3.84) E=0.96; S(8)=5.07 (p90 5.00); T(4)/T(8)=1.32; p*mean(busy)/T(1): p=4 1.042, p=8 1.583
+- com-Youtube merge: Tseq=0.16437s; S(4)=3.82 (p90 3.76) E=0.96; S(8)=5.73 (p90 5.72); T(4)/T(8)=1.50; p*mean(busy)/T(1): p=4 1.035, p=8 1.378
+- com-Youtube hash: Tseq=0.07610s; S(4)=3.76 (p90 3.73) E=0.94; S(8)=5.03 (p90 4.93); T(4)/T(8)=1.34; p*mean(busy)/T(1): p=4 1.070, p=8 1.599
+- wiki-Talk merge: Tseq=0.37978s; S(4)=3.76 (p90 3.74) E=0.94; S(8)=5.21 (p90 5.20); T(4)/T(8)=1.38; p*mean(busy)/T(1): p=4 1.030, p=8 1.485
+- wiki-Talk hash: Tseq=0.15401s; S(4)=3.79 (p90 3.76) E=0.95; S(8)=4.61 (p90 4.58); T(4)/T(8)=1.22; p*mean(busy)/T(1): p=4 1.065, p=8 1.749
+- as-Skitter merge: Tseq=0.81738s; S(4)=3.81 (p90 3.81) E=0.95; S(8)=5.57 (p90 5.57); T(4)/T(8)=1.46; p*mean(busy)/T(1): p=4 1.026, p=8 1.402
+- as-Skitter hash: Tseq=0.37526s; S(4)=3.83 (p90 3.83) E=0.96; S(8)=5.02 (p90 5.02); T(4)/T(8)=1.31; p*mean(busy)/T(1): p=4 1.045, p=8 1.594
+- com-LiveJournal merge: Tseq=5.59438s; S(4)=3.88 (p90 3.83) E=0.97; S(8)=6.10 (p90 6.09); T(4)/T(8)=1.57; p*mean(busy)/T(1): p=4 1.013, p=8 1.289
+- com-LiveJournal hash: Tseq=3.14523s; S(4)=3.93 (p90 3.92) E=0.98; S(8)=5.27 (p90 5.23); T(4)/T(8)=1.34; p*mean(busy)/T(1): p=4 1.018, p=8 1.519
+- com-Orkut merge: Tseq=50.93722s; S(4)=3.95 (p90 3.93) E=0.99; S(8)=6.27 (p90 6.25); T(4)/T(8)=1.59; p*mean(busy)/T(1): p=4 1.006, p=8 1.267
+- com-Orkut hash: Tseq=23.76436s; S(4)=3.96 (p90 3.92) E=0.99; S(8)=5.74 (p90 5.69); T(4)/T(8)=1.45; p*mean(busy)/T(1): p=4 1.012, p=8 1.394
+
+Tseq > 20 ms except roadNet-CA (7 graphs, both kernels): S(4) 3.76-3.96, p90 >= 3.73, E(4) 0.94-0.99; S(8) 4.61-6.27
+T(4)/T(8), merge, Tseq > 20 ms: 1.38-1.59
+T(4)/T(8), hash, Tseq > 20 ms: 1.22-1.45
+LiveJournal and Orkut: S(4) 3.88-3.96; p*mean(busy)/T(1) at p=4: 1.006-1.018
+p90/median of the parallel runs: median over configurations 1.006
+- com-LiveJournal merge p=4: list read rate 2.94 GB/s
+- com-LiveJournal hash p=4: list read rate 5.16 GB/s
+- com-Orkut merge p=4: list read rate 3.53 GB/s
+- com-Orkut hash p=4: list read rate 5.95 GB/s
+
 ## Hypothesis: time(id)/time(degree-relabel)
 
 - roadNet-CA [merge] skew=1.12: p=1 ratio=1.11 (model 1.14; id/degree=0.77); end-to-end p=4 ratio=0.63 [orient id 0.0141s relabel 0.0283s; count id 0.0099s relabel 0.0099s]
