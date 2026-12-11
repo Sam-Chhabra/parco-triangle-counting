@@ -187,8 +187,7 @@ bandwidth, to bound counting.
 \centering
 \includegraphics[width=\textwidth]{scaling.pdf}
 \caption{Strong scaling of counting (degree-relabel, vertex tasks, \code{dynamic,64}). (a, b) VM, medians of 10
-runs (5 for LiveJournal, Orkut); (c, d) bare metal, 4 cores, two threads per core where shaded, medians of 5 runs.
-Ticks: speedup at the p90 time; dashed: ideal.}
+runs (5 for LiveJournal, Orkut); (c, d) bare metal, 4 cores, two threads per core where shaded, medians of 5 runs.}
 \label{fig:scaling}
 \end{figure*}
 
@@ -239,9 +238,8 @@ roadNet-CA, whose tiny tasks run 1.3$\times$ faster in 4096-vertex chunks.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{hypothesis.pdf}
-\caption{Hypothesis H: time with id order over time with degree-relabel order vs.\ degree skew. (a) Counting, one
-thread; bars: exact work ratio (model). (b) Orientation plus counting, $p=4$; below 1, relabelling does not pay
-off. Medians of 5--10 runs.}
+\caption{Hypothesis H: id-order time over degree-relabel time vs.\ degree skew (medians).
+(a) Counting, one thread. (b) Orientation plus counting, $p=4$; below 1, relabelling does not pay off.}
 \label{fig:hyp}
 \end{figure}
 
@@ -255,7 +253,8 @@ order 4.3--5.2\,ns, and on LiveJournal and Orkut relabelling raises the step cos
 destroy an input's locality~\cite{balaji2018}. P2 holds only in part:
 the bitmap is far less sensitive (0.89--3.1$\times$) but not insensitive, since its probe term
 $\sum_v d^{-}_v\dplus_v$ also grows when hubs keep large out-degrees (web-Google: 7.5$\times$ predicted); on
-LiveJournal and Orkut the id order is even faster for it. P3
+LiveJournal and Orkut the id order is even faster for it. Gallop (not plotted) is within 12\% of merge up to
+skew 3.3 but slows only 1.8--5.1$\times$ on the four most skewed graphs. P3
 (Fig.~\ref{fig:hyp}(b)): cost included, relabelling pays off for merge on all graphs but roadNet-CA and
 HepTh (up to 20.5$\times$ on Skitter), for the bitmap only on web-Google (1.33$\times$) and wiki-Talk
 (1.16$\times$); elsewhere it makes orientation plus counting up to 2.1$\times$ slower. On R-MAT, whose permuted
@@ -267,9 +266,8 @@ the relabelling that P3 finds wasteful.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{schedule.pdf}
-\caption{OpenMP schedules at $p=4$. (a) Measured imbalance $\lambda$ vs.\ the simulator's prediction (all graphs,
-orientations, kernels). (b) Time over that of \code{dynamic,64}, geometric mean over graphs (degree-relabel);
-st/dy/gu: static/dynamic/guided, then the chunk.}
+\caption{OpenMP schedules at $p=4$. (a) Measured vs.\ predicted imbalance $\lambda$. (b) Time over that of
+\code{dynamic,64}, geometric mean over graphs (degree-relabel); $n/p$: one block per thread.}
 \label{fig:sched}
 \end{figure}
 

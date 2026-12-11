@@ -32,7 +32,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
-from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter, NullLocator  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -41,7 +41,15 @@ PAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"]
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 KCOL = {"merge": PAL[0], "hash": PAL[1], "gallop": PAL[2]}
 KMARK = {"merge": "o", "hash": "s", "gallop": "^"}
+KNAME = {"merge": "merge", "hash": "bitmap", "gallop": "gallop"}
 SCOL = {"static": PAL[0], "dynamic": PAL[1], "guided": PAL[2]}
+# One marker per graph in the scaling figure, so that lines are told apart without color.
+GMARK = ["o", "s", "^", "D", "v", "P"]
+
+
+def gstyle(i):
+    return dict(marker=GMARK[i % len(GMARK)], markersize=3.3, linewidth=0.9,
+                markeredgecolor="white", markeredgewidth=0.35)
 
 SHORT = {
     "ca-HepTh": "HepTh", "ca-CondMat": "CondMat", "ca-AstroPh": "AstroPh",
@@ -291,19 +299,18 @@ def scaling_figure(R, out, lines, graphs=None, second=None, second_label=None):
             tseq = float(seq.iloc[0])
             par = sub[sub["mode"] == "par"].sort_values("threads")
             S = tseq / par["median"].values
-            S90 = tseq / par["p90"].values
             p = par["threads"].values
-            axS.plot(p, S, marker="o", color=PAL[i], label=SHORT.get(ds, ds))
-            axS.vlines(p, S90, S, color=PAL[i], linewidth=0.8)
+            axS.plot(p, S, color=PAL[i], label=SHORT.get(ds, ds), zorder=3, **gstyle(i))
             if second is None:
-                axE.plot(p, S / p, marker="o", color=PAL[i])
+                axE.plot(p, S / p, color=PAL[i], zorder=3, **gstyle(i))
             s_top, e_top = max(s_top, float(np.max(S))), max(e_top, float(np.max(S / p)))
-        axS.plot(ps, ps, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
+        axS.plot(ps, ps, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=2)
         axS.set_xlabel("threads $p$")
         axE.set_xlabel("threads $p$")
-        kname = "merge" if kernel == "merge" else "bitmap"
-        axS.set_title(f"({'ab'[k]}) speedup, {kname}" + (f", {R.label}" if second is not None else " kernel"), loc="left")
-        axE.set_title(f"({'cd'[k]}) efficiency, {kname} kernel", loc="left")
+        kname = KNAME[kernel]
+        axS.set_title(f"({'ab'[k]}) {R.label}, {kname}" if second is not None else f"({'ab'[k]}) speedup, {kname}",
+                      loc="left")
+        axE.set_title(f"({'cd'[k]}) efficiency, {kname}", loc="left")
         if second is None:
             axE.axhline(1.0, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
         for ax in (axS, axE):
@@ -312,16 +319,18 @@ def scaling_figure(R, out, lines, graphs=None, second=None, second_label=None):
         s_top = max(s_top, second_scaling_panels(second, second_label, axes[2:], graphs))
         for k in range(4):
             axes[k].set_ylim(0, s_top * 1.08)
-        axes[2].set_ylabel("$T_{seq}/T_p$")
+            axes[k].set_yticks(range(0, int(s_top * 1.08) + 1, 2))
+        axes[2].set_ylabel(r"speedup $T_{seq}/T_p$")
     else:
         for k in range(2):
             axes[k].set_ylim(0, s_top * 1.08)
             axes[k + 2].set_ylim(0, max(1.25, e_top * 1.06))
         axes[2].set_ylabel("$S(p)/p$")
-    axes[0].set_ylabel("$T_{seq}/T_p$")
-    handles = [Line2D([0], [0], color=PAL[i], marker="o", label=SHORT.get(g, g)) for i, g in enumerate(graphs)]
+    axes[0].set_ylabel(r"speedup $T_{seq}/T_p$")
+    handles = [Line2D([0], [0], color=PAL[i], label=SHORT.get(g, g), **gstyle(i)) for i, g in enumerate(graphs)]
     handles.append(Line2D([0], [0], color=INK2, linestyle=(0, (3, 2)), linewidth=0.8, label="ideal"))
-    fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, 1.10))
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, 1.10),
+               handlelength=1.8, columnspacing=1.6)
     fig.tight_layout(w_pad=1.0)
     savefig(fig, out, "scaling.pdf")
     for ds in present:
@@ -359,14 +368,13 @@ def second_scaling_panels(R2, label, axes, graphs):
                 continue
             tseq = float(seq.iloc[0])
             par = sub[sub["mode"] == "par"].sort_values("threads")
-            S, S90, p = tseq / par["median"].values, tseq / par["p90"].values, par["threads"].values
-            ax.plot(p, S, marker="o", color=PAL[i])
-            ax.vlines(p, S90, S, color=PAL[i], linewidth=0.8)
+            S, p = tseq / par["median"].values, par["threads"].values
+            ax.plot(p, S, color=PAL[i], zorder=3, **gstyle(i))
             top = max(top, float(np.max(S)))
-        ax.plot([1, cores], [1, cores], color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=0)
+        ax.plot([1, cores], [1, cores], color=INK2, linewidth=0.8, linestyle=(0, (3, 2)), zorder=2)
         ax.set_xlabel("threads $p$")
         ax.set_xticks(ps if len(ps) <= 6 else [x for x in ps if x in (1, 2, 4, 8, 16, 32, 48, 64, 96, 128)])
-        ax.set_title(f"({'cd'[k]}) speedup, {'merge' if kernel == 'merge' else 'bitmap'}, {label}", loc="left")
+        ax.set_title(f"({'cd'[k]}) {label}, {KNAME[kernel]}", loc="left")
     return top
 
 
@@ -476,48 +484,46 @@ def hypothesis_figure(R, out, lines):
     P = pd.DataFrame(pts)
     if P.empty:
         return
+    # Merge and bitmap only (the hypothesis compares these two); SNAP graphs as filled markers, the R-MAT
+    # sweep as a dashed line through hollow markers. The work-model ratios are listed in summary.md.
     fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.64), sharey=True)
     for ax, col, title in ((axes[0], "ratio1", "(a) counting, $p=1$"),
                            (axes[1], "e2e", f"(b) orient + count, $p={int(P['pmax'].max())}$")):
-        for kernel in ("merge", "gallop", "hash"):
-            for synthetic in (False, True):
-                q = P[(P["kernel"] == kernel) & (P["synthetic"] == synthetic)]
-                if q.empty:
-                    continue
-                ax.scatter(q["skew"], q[col], s=14, marker=KMARK[kernel],
-                           facecolor="white" if synthetic else KCOL[kernel], edgecolor=KCOL[kernel],
-                           linewidth=0.9, zorder=3)
-        if col == "ratio1":
-            for kernel in ("merge", "hash"):
-                q = P[(P["kernel"] == kernel)]
-                ax.scatter(q["skew"], q["pred"], s=22, marker="_", color=KCOL[kernel], linewidth=1.3, zorder=4)
         ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=1)
+        for kernel in ("merge", "hash"):
+            r = P[(P["kernel"] == kernel) & P["synthetic"]].sort_values("skew")
+            ax.plot(r["skew"], r[col], color=KCOL[kernel], linewidth=0.7, linestyle=(0, (2.5, 1.5)),
+                    marker=KMARK[kernel], markersize=2.7, markerfacecolor="white", markeredgecolor=KCOL[kernel],
+                    markeredgewidth=0.7, zorder=2)
+            q = P[(P["kernel"] == kernel) & ~P["synthetic"]]
+            ax.scatter(q["skew"], q[col], s=16, marker=KMARK[kernel], facecolor=KCOL[kernel],
+                       edgecolor="white", linewidth=0.4, zorder=3)
         ax.set_xscale("log")
         ax.set_yscale("log")
+        ax.set_xlim(0.75, 1500)
         logticks(ax, "y")
-        logticks(ax, "x", subs=(1.0, 3.0))
+        logticks(ax, "x", subs=(1.0,))
         ax.set_xlabel(r"degree skew $\langle d^2\rangle/\langle d\rangle^2$")
         ax.set_title(title, loc="left")
-    axes[0].set_ylabel("time(id) / time(degree-relabel)")
-    for name, short, kernel, off in (("as-Skitter", "Skitter", "merge", (3, 2)),
-                                     ("wiki-Talk", "wiki-Talk", "merge", (3, 2)),
-                                     ("com-Youtube", "Youtube", "merge", (3, 2)),
-                                     ("roadNet-CA", "roadNet", "merge", (-4, -9)),
-                                     ("com-Orkut", "Orkut", "hash", (-13, -9)),
-                                     ("com-LiveJournal", "LJ", "hash", (4, -8))):
-        q = P[(P["dataset"] == name) & (P["kernel"] == kernel)]
+    axes[0].set_ylabel("time(id) / time(relabel)")
+    for name, short, off, va in (("as-Skitter", "Skitter", (-4, 0), "center"),
+                                 ("com-Youtube", "Youtube", (-4, 0), "center"),
+                                 ("web-Google", "web-Google", (-4, 0), "center"),
+                                 ("wiki-Talk", "wiki-Talk", (3, -3.5), "top")):
+        q = P[(P["dataset"] == name) & (P["kernel"] == "merge")]
         if len(q):
             axes[0].annotate(short, (q["skew"].iloc[0], q["ratio1"].iloc[0]), xytext=off,
-                             textcoords="offset points", fontsize=5.8, color=INK2)
-    handles = [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=KCOL[k], markeredgecolor=KCOL[k],
-                      markersize=4, label={"merge": "merge", "gallop": "gallop", "hash": "bitmap"}[k])
-               for k in ("merge", "gallop", "hash")]
-    handles.append(Line2D([0], [0], marker="o", color="none", markerfacecolor="white", markeredgecolor=INK2,
-                          markersize=4, label="R-MAT"))
-    handles.append(Line2D([0], [0], marker="_", color=INK2, linestyle="none", markersize=7, markeredgewidth=1.3,
-                          label="work model"))
-    fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.12), handletextpad=0.2,
-               columnspacing=0.8)
+                             textcoords="offset points", ha="right", va=va, fontsize=5.6, color=INK2)
+    q = P[P["dataset"].isin(["com-LiveJournal", "com-Orkut"]) & (P["kernel"] == "hash")]
+    if len(q) == 2:
+        axes[0].annotate("LJ, Orkut", (float(np.sqrt(q["skew"].prod())), float(q["ratio1"].min())), xytext=(0, -4),
+                         textcoords="offset points", ha="center", va="top", fontsize=5.6, color=INK2)
+    handles = [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=KCOL[k], markeredgecolor="white",
+                      markeredgewidth=0.4, markersize=4.5, label=KNAME[k]) for k in ("merge", "hash")]
+    handles.append(Line2D([0], [0], marker="o", color=INK2, linewidth=0.7, linestyle=(0, (2.5, 1.5)),
+                          markerfacecolor="white", markeredgecolor=INK2, markersize=3, label="R-MAT sweep"))
+    fig.legend(handles=handles, loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.12), handletextpad=0.3,
+               columnspacing=1.6)
     fig.tight_layout(w_pad=0.6)
     savefig(fig, out, "hypothesis.pdf")
     lines.append("## Hypothesis: time(id)/time(degree-relabel)\n")
@@ -546,52 +552,67 @@ def schedule_figure(R, out, lines):
     sm = sm.merge(base, on=["dataset", "orient", "kernel"], how="left")
     sm["rel"] = sm["median"] / sm["t_dyn64"]
 
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.62), gridspec_kw=dict(width_ratios=[1, 1.15]))
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 1.62), gridspec_kw=dict(width_ratios=[1, 1.75]))
     ax = axes[0]
     q = m.dropna(subset=["imbalance"])
-    smark = {"static": "o", "dynamic": "s", "guided": "^"}
-    for kind in ("static", "dynamic", "guided"):
-        for kernel in ("merge", "hash"):
-            z = q[(q["schedule"] == kind) & (q["kernel"] == kernel)]
-            ax.scatter(z["imbalance"], z["imb"], s=13, marker=smark[kind], facecolor=KCOL[kernel],
-                       edgecolor="white", linewidth=0.4, zorder=3)
-    lim = [0.95, max(1.5, float(np.nanmax([q["imbalance"].max(), q["imb"].max()])) * 1.15)]
+    for kernel in ("merge", "hash"):
+        z = q[q["kernel"] == kernel]
+        ax.scatter(z["imbalance"], z["imb"], s=11, marker=KMARK[kernel], facecolor=KCOL[kernel],
+                   edgecolor="white", linewidth=0.35, alpha=0.9, zorder=3)
+    lim = [0.95, max(1.5, float(np.nanmax([q["imbalance"].max(), q["imb"].max()])) * 1.12)]
     ax.plot(lim, lim, color=INK2, linewidth=0.7, linestyle=(0, (3, 2)), zorder=1)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlim(lim)
     ax.set_ylim(lim)
-    logticks(ax, "both", subs=(1.0, 1.5, 2.0, 3.0, 5.0))
-    ax.set_xlabel(r"predicted $\lambda$ (simulator)")
+    logticks(ax, "both", subs=(1.0, 2.0, 3.0, 4.0))
+    ax.xaxis.set_minor_locator(NullLocator())
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.set_box_aspect(1)
+    ax.set_xlabel(r"predicted $\lambda$")
     ax.set_ylabel(r"measured $\lambda$")
     ax.set_title(f"(a) imbalance, $p={pmax}$", loc="left")
 
     ax = axes[1]
-    order = [("static", 0), ("static", 1), ("dynamic", 1), ("dynamic", 16), ("dynamic", 64), ("dynamic", 256),
-             ("dynamic", 1024), ("dynamic", 4096), ("guided", 1), ("guided", 64)]
-    labels = ["st", "st,1", "dy,1", "dy,16", "dy,64", "dy,256", "dy,1K", "dy,4K", "gu,1", "gu,64"]
+    groups = [("static", [0, 1]), ("dynamic", [1, 16, 64, 256, 1024, 4096]), ("guided", [1, 64])]
+    order = [(kind, c) for kind, chunks in groups for c in chunks]
+    labels = [f"{kind},{c}" for kind, c in order]
     z = sm[sm["orient"] == "degree-relabel"]
     rel = {k: [] for k in order}
     for (kind, chunk) in order:
         for kernel in ("merge", "hash"):
             v = z[(z["schedule"] == kind) & (z["chunk"] == chunk) & (z["kernel"] == kernel)]["rel"]
             rel[(kind, chunk)].append(gmean(v))
-    x = np.arange(len(order))
+    # Bars grouped by schedule kind; the tick under each pair is its chunk size (static without a chunk
+    # splits the loop into p blocks of n/p vertices), the kind is written under each group.
+    xpos, ticks, centers, x = [], [], [], 0.0
+    for kind, chunks in groups:
+        first = x
+        for c in chunks:
+            xpos.append(x)
+            ticks.append("n/p" if c == 0 else (f"{c // 1024}K" if c >= 1024 else str(c)))
+            x += 1.0
+        centers.append(((first + x - 1.0) / 2, kind))
+        x += 0.5
+    xpos = np.asarray(xpos)
     for j, kernel in enumerate(("merge", "hash")):
-        vals = [rel[k][j] for k in order]
-        ax.bar(x + (j - 0.5) * 0.4, vals, width=0.36, color=KCOL[kernel], zorder=3)
-    ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=2)
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=60, ha="right")
-    ax.set_ylabel("time / time(dynamic,64)")
-    ax.set_title("(b) slowdown vs dynamic,64", loc="left")
+        ax.bar(xpos + (j - 0.5) * 0.4, [rel[k][j] for k in order], width=0.4, color=KCOL[kernel],
+               edgecolor="white", linewidth=0.3, zorder=3)
+    ax.axhline(1.0, color=INK2, linewidth=0.7, zorder=4)
+    ax.set_xticks(xpos)
+    ax.set_xticklabels(ticks, fontsize=5.4)
+    ax.tick_params(axis="x", length=0, pad=1.5)
+    ax.set_xlim(xpos[0] - 0.6, xpos[-1] + 0.6)
+    trans = matplotlib.transforms.blended_transform_factory(ax.transData, ax.transAxes)
+    for cx, kind in centers:
+        ax.text(cx, -0.17, kind, transform=trans, ha="center", va="top", fontsize=6.3, color=INK)
+    ax.set_ylabel("time / dynamic,64")
+    ax.set_title("(b) schedule and chunk size", loc="left")
     ax.grid(axis="x", visible=False)
-    handles = [Line2D([0], [0], marker="s", color="none", markerfacecolor=KCOL[k], markeredgecolor=KCOL[k],
-                      markersize=5, label={"merge": "merge", "hash": "bitmap"}[k]) for k in ("merge", "hash")]
-    handles += [Line2D([0], [0], marker=smark[k], color="none", markerfacecolor="white", markeredgecolor=INK2,
-                       markersize=4.5, label=f"{k} (a)") for k in ("static", "dynamic", "guided")]
-    fig.legend(handles=handles, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 1.10), handletextpad=0.2,
-               columnspacing=0.9, fontsize=6.0)
+    handles = [Line2D([0], [0], marker=KMARK[k], color="none", markerfacecolor=KCOL[k], markeredgecolor="white",
+                      markeredgewidth=0.4, markersize=4.5, label=KNAME[k]) for k in ("merge", "hash")]
+    fig.legend(handles=handles, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.10), handletextpad=0.3,
+               columnspacing=1.6)
     fig.tight_layout(w_pad=0.5)
     savefig(fig, out, "schedule.pdf")
 
