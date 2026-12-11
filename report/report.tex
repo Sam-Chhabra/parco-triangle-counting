@@ -65,7 +65,7 @@ OpenMP, triangle counting, graph analytics, load balancing, sparse data structur
 \textbf{Problem.} Let $G=(V,E)$ be a simple undirected graph with $n=|V|$, $m=|E|$, adjacency matrix $A$
 and neighbourhoods $N(u)$ of size $d_u$. A triangle is a set of three pairwise adjacent vertices;
 triangle counting computes $T(G)=\operatorname{tr}(A^3)/6$. Triangle counts give clustering
-coefficients and transitivity and characterise community structure~\cite{kolda2014,azad2015}.
+coefficients and transitivity and characterize community structure~\cite{kolda2014,azad2015}.
 The computation is irregular: degrees span up to five orders of magnitude in real graphs, causing load
 imbalance and data-dependent memory traffic.
 
@@ -197,7 +197,7 @@ Intel Xeon (Granite Rapids; 2\,MiB L2 per core, a 504\,MiB L3 shared with the ho
 node; Ubuntu 24.04, GCC 13.3.0 and libgomp with \code{-O3 -march=native -fopenmp -DNDEBUG} (C++17).
 A triad~\cite{mccalpin1995} sustains \BWone\,GB/s on one core, \BWfour\,GB/s on four. The bare-metal node
 (DISI cluster, SLURM) has two Xeon Silver 4309Y (2.8\,GHz, 1.25\,MiB L2 per core, 12\,MiB L3 per socket) and
-251\,GiB; Linux 5.14, the same compiler and flags. Our job (no GPU, hence at most 8 hardware threads) got four
+251\,GiB; Linux 5.14, the same compiler and flags. Our job (no GPU, so at most 8 hardware threads) got four
 cores of one socket, two threads each (triad: 16 and 51\,GB/s on one and four cores).
 
 \textbf{Inputs.} Twelve SNAP graphs~\cite{snap}: road, collaboration, web,
@@ -279,7 +279,7 @@ Fig.~\ref{fig:sched}(a)), so the slowdowns in (b) are predictable from $c(u)$. D
 static blocks give the last thread the heaviest tasks (1.5--3.8$\times$ slower except on roadNet-CA); guided
 is 5--8\% faster under degree-relabel, but under id order its large first chunks take all hubs (up to 4.1$\times$
 slower); one-vertex chunks pay a dispatch per vertex, and 4096-vertex chunks leave threads idle on small graphs
-(Facebook: 3.7$\times$). Chunks of 64--256 are robust: within 10\% of the best schedule in 27 of 32 cases, at worst
+(Facebook: 3.7$\times$). Chunks of 64--256 are a safe default: within 10\% of the best schedule in 27 of 32 cases, at worst
 1.33$\times$ (roadNet-CA).
 
 \textbf{Partition, communication, mapping.} With degree-relabel the largest vertex task is at most 0.54\% of the
@@ -300,9 +300,9 @@ vertices, so setting and clearing bits costs as much as intersecting.
 \textbf{Bottleneck and superlinear speedup.} At $p=4$ the kernels read 2.4--6.0\,GB/s of adjacency lists (4 bytes per work-model step)
 on LiveJournal and Orkut, against triads of \BWfour{} (VM) and 51\,GB/s (bare metal): counting is bound by load
 latency, not bandwidth. A second thread per core hides part of it; in cache it gains 1.65$\times$ per core for the
-merge loop, a dependency chain, and nothing for the bitmap loop, whose 1.22--1.45$\times$ thus comes from
+merge loop, a dependency chain, and nothing for the bitmap loop, whose 1.22--1.45$\times$ comes from
 overlapping cache misses. On the VM the four threads together are busy only 0.82--0.87$\times$ as long as one on
-LiveJournal and Orkut (bitmap), whence the superlinear speedup; on bare metal the ratio is 1.01--1.02, so the effect
+LiveJournal and Orkut (bitmap), which explains the superlinear speedup; on bare metal the ratio is 1.01--1.02, so the effect
 belongs to the VM's memory system, not to the method.
 
 \textbf{Limitations.} The VM adds noise (p90 typically 6\% above the median, up to 2$\times$ on runs above 10\,ms) and
